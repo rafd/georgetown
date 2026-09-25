@@ -21,6 +21,15 @@
               [:db/retractEntity e]))
        (db/transact! (db/db))))
 
+(defn remove-empty-islands! []
+  (->> (db/q '[:find [?island ...]
+               :where
+               [?island :island/id _]
+               [(missing? $ ?island :island/players)]])
+       (map (fn [e-id]
+              [:db/retractEntity e-id]))
+       (db/transact!)))
+
 (defn remove-bankrupt-players! []
   (->> (db/q (db/db) '[:find [?e ...]
                :where
