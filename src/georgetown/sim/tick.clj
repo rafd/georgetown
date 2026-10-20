@@ -1,6 +1,7 @@
 (ns georgetown.sim.tick
   (:require
     [bloom.commons.uuid :as uuid]
+    [dat.api :as dat]
     [taoensso.telemere :as t]
     [georgetown.server.db :as db-api]
     [georgetown.server.events :as events]
@@ -213,11 +214,12 @@
   [db island-id]
   (t/trace! {:id :tick/tick!
              :data {:island/id island-id}}
-    (let [world (t/trace! {:id :tick/extract-world}
-                  (extract-world db island-id))
-          world (t/trace! {:id :tick/run-rules}
-                  (engine/run (traced-rules rules/all-rules) world))
-          txs (t/trace! {:id :tick/build-txs}
-                (tick-txs db island-id world))]
-      (t/trace! {:id :tick/transact}
-        (db-api/transact! db txs)))))
+    (dat/with-transaction [tx db]
+      (let [world (t/trace! {:id :tick/extract-world}
+                    (extract-world tx island-id))
+            world (t/trace! {:id :tick/run-rules}
+                    (engine/run (traced-rules rules/all-rules) world))
+            txs (t/trace! {:id :tick/build-txs}
+                  (tick-txs tx island-id world))]
+        (t/trace! {:id :tick/transact}
+          (db-api/transact! tx txs))))))
