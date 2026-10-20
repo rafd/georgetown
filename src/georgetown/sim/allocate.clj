@@ -1,6 +1,7 @@
 (ns georgetown.sim.allocate
   (:require
     [hyperfiddle.rcf :as rcf]
+    [taoensso.telemere :as t]
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.constants :as constants]
     [georgetown.sim.time :as time]
@@ -145,25 +146,27 @@
         ;; coefficients are net of idling, so leaving a citizen unassigned == idle,
         ;; and pairs with a coefficient <= 0 can never improve the objective;
         ;; jitter breaks ties randomly (the solver itself is deterministic)
-        pairs (for [citizen citizens
-                    offer offers
-                    :when (and (<= (:allocate/citizen-money-cost offer)
-                                   (:citizen/savings citizen))
-                               (<= (:allocate/wage offer)
-                                   (get player-budgets (:offer/owner-id offer) 0)))
-                    :let [coefficient (+ (Math/round
-                                           (* 1000.0
-                                              (- (Math/sqrt (citizen-offer-joy citizen offer prices))
-                                                 (idle-sqrt-joy-by-citizen-id (:citizen/id citizen)))))
-                                         (- (rand-int 3) 1))]
-                    :when (pos? coefficient)]
-                {:pair/id [(:citizen/id citizen) (:offer/id offer)]
-                 :pair/offer offer
-                 :pair/coefficient coefficient})]
+        pairs (vec
+                (for [citizen citizens
+                      offer offers
+                      :when (and (<= (:allocate/citizen-money-cost offer)
+                                     (:citizen/savings citizen))
+                                 (<= (:allocate/wage offer)
+                                     (get player-budgets (:offer/owner-id offer) 0)))
+                      :let [coefficient (+ (Math/round
+                                             (* 1000.0
+                                                (- (Math/sqrt (citizen-offer-joy citizen offer prices))
+                                                   (idle-sqrt-joy-by-citizen-id (:citizen/id citizen)))))
+                                           (- (rand-int 3) 1))]
+                      :when (pos? coefficient)]
+                  {:pair/id [(:citizen/id citizen) (:offer/id offer)]
+                   :pair/offer offer
+                   :pair/coefficient coefficient}))]
     (if (empty? pairs)
       idle-allocations
-      (let [greedy (greedy-allocations {:pairs pairs
-                                        :player-budgets player-budgets})
+      (let [greedy (t/trace! {:id :allocate/greedy}
+                     (greedy-allocations {:pairs pairs
+                                          :player-budgets player-budgets}))
             citizen-constraints
             (->> pairs
                  (group-by (fn [pair]
@@ -194,22 +197,23 @@
                                           (Math/round (double (:allocate/wage (:pair/offer pair))))]))
                                   (into {}))
                          (long (Math/floor (double (get player-budgets owner-id 0))))])))
-            solution (ortools/solve
-                       {:ortools/bool-vars (set (map :pair/id pairs))
-                        :ortools/constraints (concat citizen-constraints
-                                                     capacity-constraints
-                                                     budget-constraints)
-                        :ortools/maximize (->> pairs
-                                               (map (fn [pair]
-                                                      [(:pair/id pair) (:pair/coefficient pair)]))
-                                               (into {}))
-                        :ortools/hints (->> pairs
-                                            (map (fn [{[citizen-id offer-id] :pair/id :as pair}]
-                                                   [(:pair/id pair)
-                                                    (= offer-id (get greedy citizen-id))]))
-                                            (into {}))
-                        :ortools/max-time-seconds constants/allocation-max-solve-seconds
-                        :ortools/relative-gap-limit constants/allocation-relative-gap-limit})]
+            solution (t/trace! {:id :allocate/ortools}
+                       (ortools/solve
+                         {:ortools/bool-vars (set (map :pair/id pairs))
+                          :ortools/constraints (concat citizen-constraints
+                                                       capacity-constraints
+                                                       budget-constraints)
+                          :ortools/maximize (->> pairs
+                                                 (map (fn [pair]
+                                                        [(:pair/id pair) (:pair/coefficient pair)]))
+                                                 (into {}))
+                          :ortools/hints (->> pairs
+                                              (map (fn [{[citizen-id offer-id] :pair/id :as pair}]
+                                                     [(:pair/id pair)
+                                                      (= offer-id (get greedy citizen-id))]))
+                                              (into {}))
+                          :ortools/max-time-seconds constants/allocation-max-solve-seconds
+                          :ortools/relative-gap-limit constants/allocation-relative-gap-limit}))]
         (merge idle-allocations
                (if solution
                  (into {} (:solve/true-vars solution))
