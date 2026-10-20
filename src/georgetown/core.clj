@@ -14,8 +14,7 @@
   (telemetry/initialize!)
   (omni/start! omni/system omni-config/omni-config)
   ;; datascript dumps exclude tx fns
-  (when (db/datascript? (db/db))
-    (state/register-functions! (db/db)))
+  (state/register-functions! (db/db))
   (scheduler/initialize!)
   (push/initialize!)
   nil)

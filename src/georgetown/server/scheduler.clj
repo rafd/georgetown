@@ -35,9 +35,7 @@
 (def dump-period (Duration/ofSeconds 60))
 
 (defn dump-job [_scheduled-time]
-  (let [database (db/db)]
-    (when (db/datascript? database)
-      (db/dump-datascript! database))))
+  (db/dump-datascript! (db/db)))
 
 (defn initialize!
   []

@@ -4,7 +4,7 @@ For the file and folder layout, see [CODE_ORGANIZATION.md](CODE_ORGANIZATION.md)
 
 ## Stack
 
-- Backend: Clojure, [datalevin](https://github.com/juji-io/datalevin)
+- Backend: Clojure, [datascript](https://github.com/tonsky/datascript) (in memory, dumped to `data/datascript.nippy` every 60 s)
   (datomic-like graph db)
 - Frontend: ClojureScript, reagent
 - [omni](https://github.com/bloomventures/omni) — SPA framework wiring stuff together
@@ -19,7 +19,6 @@ Create a `config.edn` at the repo root (gitignored):
 ```
 {:http-port 9365
  :environment :dev
- :db-dir "data/datalevin"
  :website-base-url "http://localhost:9365"
  :auth-cookie-secret "0123456789123456"
  :auth-token-secret "0123456789123456"}

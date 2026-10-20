@@ -30,7 +30,7 @@ src/
 
     server/                 ;; serving the game as a web app
       config.clj            ;; declare + read vars to read from config.edn
-      db.clj                ;; datalevin connection, transact, query, watchers
+      db.clj                ;; datascript connection, dump, transact, query, watchers
       state.clj             ;; db reads and permission predicates
       api.clj               ;; auth tada commands
       tada.clj              ;; the command registry and exec!

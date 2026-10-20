@@ -44,11 +44,6 @@
   :omni-config georgetown.server.omni-config/omni-config
   :profiles {:dev
              {:source-paths ["dev-src"]}
-             :datalevin
-             {:dependencies [[org.datalevin/datalevin-embedded "1.0.2"]
-                             [io.airlift/aircompressor "0.26"]]
-              :jvm-opts ["--add-opens=java.base/java.nio=ALL-UNNAMED"
-                         "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED"]}
              :profiling
              {:jvm-opts ["-Djdk.attach.allowAttachSelf"]
               :dependencies [[com.clojure-goes-fast/clj-async-profiler "1.8.0"]]}

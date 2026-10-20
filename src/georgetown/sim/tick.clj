@@ -90,12 +90,8 @@
                        [?player :player/loans ?loan]]
                      island-id)
                    (map (fn [loan]
-                          ;; datascript returns reverse component refs as a vector,
-                          ;; datalevin as a single map
-                          (let [owner (:player/_loans loan)
-                                owner (if (sequential? owner)
-                                        (first owner)
-                                        owner)]
+                          ;; datascript returns reverse component refs as a vector
+                          (let [owner (first (:player/_loans loan))]
                             (-> loan
                                 (dissoc :player/_loans :db/id)
                                 (assoc :loan/owner-id (:player/id owner)))))))
