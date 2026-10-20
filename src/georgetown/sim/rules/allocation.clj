@@ -1,0 +1,301 @@
+(ns georgetown.sim.rules.allocation
+  (:require
+    [clojure.set :as set]
+    [hyperfiddle.rcf :as rcf]
+    [georgetown.sim.allocate :as allocate]
+    [georgetown.sim.blueprints :as blueprints]
+    [georgetown.sim.citizen :as citizen]
+    [georgetown.sim.constants :as constants]
+    [georgetown.sim.util.math :as math]
+    [georgetown.sim.world :as world]))
+
+(defn productivity [citizen weights]
+  (if (seq weights)
+    (->> weights
+         (map (fn [[skill weight]]
+                (* (get citizen skill 0.0) weight)))
+         (reduce +))
+    1.0))
+
+(defn grow-skills [citizen weights]
+  (reduce (fn [citizen* [skill weight]]
+            (update citizen* skill
+                    (fn [level]
+                      (math/clamp01 (+ level
+                                       (* constants/learn-rate
+                                          (get citizen* (blueprints/skill->talent skill))
+                                          weight
+                                          (- 1 level)))))))
+          citizen
+          weights))
+
+(defn apply-assignment-effects
+  [world citizen-id offer]
+  (let [offerable (blueprints/offerables (:offer/type offer))
+        citizen (get-in world [:world/citizens citizen-id])
+        productivity-factor (productivity citizen (:offerable/skill-productivity-weights offerable))
+        world (update-in world [:world/citizens citizen-id]
+                         grow-skills (:offerable/skill-productivity-weights offerable))]
+    (reduce
+      (fn [world* [direction target _ :as effect]]
+        (let [amount (blueprints/resolve-effect-amount offer effect)]
+          (case direction
+            :effect.direction/from-citizen
+            (case target
+              :resource/time world*
+              :resource/money (world/update-citizen-savings world* citizen-id (- amount))
+              world*)
+            :effect.direction/to-citizen
+            (cond
+              (= :resource/money target)
+              (world/update-citizen-savings world* citizen-id amount)
+              (contains? #{:citizen/physical-stress :citizen/mental-stress
+                           :citizen/skill.intellect :citizen/skill.fitness :citizen/skill.social} target)
+              (update-in world* [:world/citizens citizen-id target]
+                         (fn [value] (math/clamp01 (+ value amount))))
+              :else
+              world*)
+            :effect.direction/from-player
+            (if (= :resource/money target)
+              (world/update-player-money world* (:offer/owner-id offer) (- amount))
+              (world/update-player-stock world* (:offer/owner-id offer) target - amount))
+            :effect.direction/to-player
+            (if (= :resource/money target)
+              (world/update-player-money world* (:offer/owner-id offer) amount)
+              (world/update-player-stock world* (:offer/owner-id offer) target +
+                                         (* amount productivity-factor)))
+            :effect.direction/from-self
+            (world/update-improvement-stock world* (:offer/improvement-id offer) target - amount)
+            :effect.direction/to-self
+            (world/update-improvement-stock world* (:offer/improvement-id offer) target +
+                                            (* amount productivity-factor)))))
+      world
+      (:offerable/effects offerable))))
+
+(defn offer-effective-capacity
+  "Blueprint capacity, further limited by the improvement's stocks; nil when unlimited"
+  [world offer]
+  (let [capacity (:offerable/capacity (blueprints/offerables (:offer/type offer)))
+        stock-limit (world/offer-stock-limited-uses world offer)
+        effective (if capacity
+                    (min capacity stock-limit)
+                    stock-limit)]
+    (when (not= ##Inf effective)
+      effective)))
+
+(defn shift-time-offers
+  [world]
+  (let [shift (:world/shift world)]
+    (->> (:world/offers world)
+         (filter (fn [offer]
+                   (and (= :offer.category/time (:offer/category offer))
+                        (contains? (:offerable/time-shifts (blueprints/offerables (:offer/type offer)))
+                                   shift))))
+         (map (fn [offer]
+                (assoc offer
+                  :allocate/citizen-money-cost (blueprints/effect-sum offer :effect.direction/from-citizen :resource/money)
+                  :allocate/wage (blueprints/effect-sum offer :effect.direction/from-player :resource/money)
+                  :allocate/capacity (offer-effective-capacity world offer))))
+         (remove (fn [offer]
+                   (and (some? (:allocate/capacity offer))
+                        (zero? (:allocate/capacity offer))))))))
+
+(defn previous-unhoused-citizen-ids
+  [previous-public-stats]
+  (->> (:sim.out/citizen-states previous-public-stats)
+       (keep (fn [[citizen-id citizen-state]]
+               (when (:citizen-state/unhoused? citizen-state)
+                 citizen-id)))
+       set))
+
+(defn allocation
+  {:rule/description "Citizens are assigned to time offers (jobs, leisure and, at night, shelter) for the shift"
+   :rule/inputs #{:world/shift :world/offers :world/citizens :world/players
+                  :world/improvements :world/utilizations
+                  :world/food-stats :world/shelter-stats :world/previous-public-stats}
+   :rule/outputs #{:world/citizens :world/players :world/improvements :world/utilizations
+                   :world/allocation-stats :world/shelter-stats :world/unhoused-citizen-ids}}
+  [world]
+  (let [night? (= :time-shift/night (:world/shift world))
+        time-offers (shift-time-offers world)
+        player-budgets (->> (:world/players world)
+                            (map (fn [[player-id player]]
+                                   [player-id
+                                    (max 0 (:player/money-balance player))]))
+                            (into {}))
+        prices {:food-price (get-in world [:world/food-stats :clearing-price])
+                :shelter-price (get-in world [:world/shelter-stats :clearing-price])}
+        allocations (allocate/allocate-shift
+                      {:allocate.in/citizens (vals (:world/citizens world))
+                       :allocate.in/offers time-offers
+                       :allocate.in/player-budgets player-budgets
+                       :allocate.in/food-price (:food-price prices)
+                       :allocate.in/shelter-price (:shelter-price prices)
+                       :allocate.in/idle-stress (if night?
+                                                  constants/unhoused-stress-increase
+                                                  0.0)})
+        offers-by-id (->> time-offers
+                          (map (fn [offer]
+                                 [(:offer/id offer) offer]))
+                          (into {}))
+        assigned-counts (->> allocations
+                             vals
+                             (remove nil?)
+                             frequencies)
+        employed-citizen-ids (->> allocations
+                                  (keep (fn [[citizen-id offer-id]]
+                                          (when (some->> offer-id
+                                                         offers-by-id
+                                                         allocate/paid-offer?)
+                                            citizen-id)))
+                                  set)
+        job-seeker-ids (->> (:world/citizens world)
+                            (keep (fn [[citizen-id citizen]]
+                                    (when (allocate/job-seeker? citizen prices)
+                                      citizen-id)))
+                            set)
+        housed-citizen-ids (->> allocations
+                                (keep (fn [[citizen-id offer-id]]
+                                        (when (some->> offer-id
+                                                       offers-by-id
+                                                       blueprints/shelter-offer?)
+                                          citizen-id)))
+                                set)
+        unhoused-citizen-ids (if night?
+                               (->> (keys (:world/citizens world))
+                                    (remove housed-citizen-ids)
+                                    set)
+                               (previous-unhoused-citizen-ids (:world/previous-public-stats world)))
+        rent-paid (->> housed-citizen-ids
+                       (map (fn [citizen-id]
+                              (:allocate/citizen-money-cost (offers-by-id (allocations citizen-id)))))
+                       (reduce + 0.0))]
+    (-> (reduce (fn [world* [citizen-id offer-id]]
+                  (if offer-id
+                    (apply-assignment-effects world* citizen-id (offers-by-id offer-id))
+                    world*))
+                world
+                allocations)
+        (as-> world*
+          (reduce (fn [memo [offer-id offer]]
+                    (let [capacity (:offerable/capacity (blueprints/offerables (:offer/type offer)))
+                          assigned (get assigned-counts offer-id 0)]
+                      (assoc-in memo [:world/utilizations offer-id]
+                                (double
+                                  (if capacity
+                                    (/ assigned capacity)
+                                    (if (pos? assigned) 1 0))))))
+                  world*
+                  offers-by-id))
+        (cond->
+          night?
+          (-> (as-> world*
+                (reduce (fn [memo citizen-id]
+                          (update-in memo [:world/citizens citizen-id]
+                                     citizen/stress-citizen constants/unhoused-stress-increase))
+                        world*
+                        unhoused-citizen-ids))
+              (update :world/shelter-stats merge
+                      {:supply (count housed-citizen-ids)
+                       :cost rent-paid
+                       :average-price (if (seq housed-citizen-ids)
+                                        (/ rent-paid (count housed-citizen-ids))
+                                        0.0)
+                       :unserved-count (count unhoused-citizen-ids)})))
+        (assoc :world/unhoused-citizen-ids unhoused-citizen-ids)
+        (assoc :world/allocation-stats
+               {:citizen-activities (->> allocations
+                                         (map (fn [[citizen-id offer-id]]
+                                                [citizen-id
+                                                 (if offer-id
+                                                   (:offer/type (offers-by-id offer-id))
+                                                   :activity/idle)]))
+                                         (into {}))
+                :employed-count (count employed-citizen-ids)
+                :idle-count (->> allocations
+                                 vals
+                                 (filter nil?)
+                                 count)
+                :job-seeker-count (count job-seeker-ids)
+                :job-seekers-employed-count (count (set/intersection job-seeker-ids
+                                                                    employed-citizen-ids))
+                :job-openings (allocate/job-openings time-offers player-budgets)})
+        (select-keys [:world/citizens
+                      :world/players
+                      :world/improvements
+                      :world/utilizations
+                      :world/allocation-stats
+                      :world/shelter-stats
+                      :world/unhoused-citizen-ids]))))
+
+(def rules
+  [#'allocation])
+
+#_(rcf/enable!)
+
+(rcf/tests
+  "shift-time-offers"
+  (let [world-with-labour
+        (fn [labour]
+          {:world/shift :time-shift/morning
+           :world/improvements {:gym {:improvement/type :improvement.type/gym
+                                      :improvement/stocks {:resource/labour {:stock/resource :resource/labour
+                                                                             :stock/amount labour}}}
+                                :park {:improvement/type :improvement.type/park
+                                       :improvement/stocks {}}}
+           :world/offers [{:offer/id :workout
+                           :offer/type :offer/gym.workout
+                           :offer/amount 5
+                           :offer/owner-id :player-1
+                           :offer/improvement-id :gym
+                           :offer/category :offer.category/time}
+                          {:offer/id :gym-job
+                           :offer/type :offer/gym.job
+                           :offer/amount 10
+                           :offer/owner-id :player-1
+                           :offer/improvement-id :gym
+                           :offer/category :offer.category/time}
+                          {:offer/id :stroll
+                           :offer/type :offer/park.leisure
+                           :offer/owner-id :player-1
+                           :offer/improvement-id :park
+                           :offer/category :offer.category/time}]})
+        capacities-by-offer-id
+        (fn [world]
+          (->> (shift-time-offers world)
+               (map (fn [offer]
+                      [(:offer/id offer) (:allocate/capacity offer)]))
+               (into {})))]
+
+    "no labour stock: labour-consuming offer is dropped; others keep blueprint capacity"
+    (capacities-by-offer-id (world-with-labour 0.0))
+    := {:gym-job 1
+        :stroll 10}
+
+    "labour stock limits capacity (0.12 / 0.05 per workout = 2)"
+    (capacities-by-offer-id (world-with-labour 0.12))
+    := {:workout 2.0
+        :gym-job 1
+        :stroll 10}
+
+    "ample labour stock: blueprint capacity wins"
+    (capacities-by-offer-id (world-with-labour 100.0))
+    := {:workout 15
+        :gym-job 1
+        :stroll 10})
+
+  "rental is a night time-offer whose money cost is the rent"
+  (let [world {:world/improvements {:house {:improvement/type :improvement.type/house
+                                            :improvement/stocks {}}}
+               :world/offers [{:offer/id :rental
+                               :offer/type :offer/house.rental
+                               :offer/amount 3
+                               :offer/owner-id :player-1
+                               :offer/improvement-id :house
+                               :offer/category :offer.category/time}]}]
+    (->> (shift-time-offers (assoc world :world/shift :time-shift/night))
+         (map (fn [offer]
+                [(:offer/id offer) (:allocate/citizen-money-cost offer) (:allocate/wage offer) (:allocate/capacity offer)])))
+    := [[:rental 3 0 2]]
+    (shift-time-offers (assoc world :world/shift :time-shift/morning))
+    := []))

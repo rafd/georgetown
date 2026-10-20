@@ -3,7 +3,8 @@
     [bloom.commons.uuid :as uuid]
     [com.rpl.specter :as x]
     [bloom.commons.ajax :as ajax]
-    [reagent.core :as r]))
+    [reagent.core :as r]
+    [georgetown.sim.time :as time]))
 
 (defn exec!
   [command params]
@@ -32,22 +33,36 @@
 
 (defonce island (r/atom nil))
 
-(defonce resident (r/atom nil))
+(defonce player (r/atom nil))
 
 (defonce private-stats-history (r/atom '()))
 (defonce public-stats-history (r/atom '()))
+(defonce offer-utilization-history (r/atom '()))
 
 (defonce money-balance
-  (r/reaction (:resident/money-balance @resident)))
+  (r/reaction (:player/money-balance @player)))
+
+(defonce stocks
+  (r/reaction
+    (->> (:player/stocks @player)
+         (filter (fn [stock]
+                   (pos? (:stock/amount stock))))
+         (sort-by :stock/resource))))
+
+(defonce improvements
+  (r/reaction
+    (->> @player
+         (x/select
+           [:player/deeds
+            x/ALL
+            :lot/_deed
+            x/ALL
+            :lot/improvement]))))
 
 (defonce offers (r/reaction
-                  (->> @resident
+                  (->> @improvements
                        (x/select
-                         [:resident/deeds
-                          x/ALL
-                          :lot/_deed
-                          x/ALL
-                          :lot/improvement
+                         [x/ALL
                           :improvement/offers
                           x/ALL]))))
 
@@ -59,16 +74,17 @@
            (map (fn [x]
                   (get {:ALL x/ALL} x x))))
       (case source
-        :PRIVATE @resident
+        :PRIVATE @player
         :PUBLIC @island))))
 
 (defn set-island-id! [id]
   (when (not= id @island-id)
     (reset! island-id id)
     (reset! island nil)
-    (reset! resident nil)
+    (reset! player nil)
     (reset! public-stats-history '())
-    (reset! private-stats-history '())))
+    (reset! private-stats-history '())
+    (reset! offer-utilization-history '())))
 
 (defn get-island-state []
   (when @island-id
@@ -82,14 +98,27 @@
                                (js/setTimeout get-island-state 10000))
                    :on-success (fn [client-state]
                                  (reset! user (:client-state/user client-state))
-                                 (reset! resident (:client-state/resident client-state))
+                                 (reset! player (:client-state/player client-state))
                                  (reset! island (:client-state/island client-state))
-                                 (swap! public-stats-history
-                                        (fn [prev]
-                                          (take 60 (conj prev (:island/public-stats (:client-state/island client-state))))))
-                                 (swap! private-stats-history
-                                        (fn [prev]
-                                          (take 360 (conj prev (:resident/private-stats (:client-state/resident client-state))))))
+                                 ;; non-tick db changes also push state; only record newly ticked stats
+                                 (let [public-stats (:island/public-stats (:client-state/island client-state))]
+                                   (when (and (:sim.out/epoch public-stats)
+                                              (not= (:sim.out/epoch public-stats)
+                                                    (:sim.out/epoch (first @public-stats-history))))
+                                     (swap! public-stats-history
+                                            (fn [prev]
+                                              (take 60 (conj prev public-stats))))
+                                     (swap! private-stats-history
+                                            (fn [prev]
+                                              (take 360 (conj prev (:player/private-stats (:client-state/player client-state))))))
+                                     (swap! offer-utilization-history
+                                            (fn [prev]
+                                              (take (* 7 time/ticks-per-day)
+                                                    (conj prev
+                                                          (->> @offers
+                                                               (map (fn [offer]
+                                                                      [(:offer/id offer) (:offer/utilization offer)]))
+                                                               (into {}))))))))
                                  (js/setTimeout get-island-state 0))})))
 
 (defonce _watcher

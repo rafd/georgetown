@@ -1,15 +1,15 @@
 (ns georgetown.dev.gen
   (:require
-   [georgetown.db :as db]
-   [georgetown.island :as island]))
+   [georgetown.server.db :as db]
+   [georgetown.sim.island :as island]))
 
 (defn replace! [seed]
   (let [new-island (island/generate seed)
-        island-id (db/q
+        island-id (db/q (db/db)
                     '[:find ?id .
                       :where
                       [?e :island/id ?id]])
-        ->id (->> (db/q
+        ->id (->> (db/q (db/db)
                     '[:find ?id ?x ?y
                       :where
                       [?e :lot/id ?id]
@@ -18,7 +18,7 @@
                   (map (fn [[id x y]]
                          [[x y] id]))
                   (into {}))]
-    (db/transact!
+    (db/transact! (db/db)
       (conj
         (->> (:island/lots new-island)
              (map (fn [lot]
@@ -35,9 +35,9 @@
 ;; 3154
 ;; 4343
 
-#_(georgetown.db/q
+#_(georgetown.server.db/q
     '[:find ?seed .
       :where
       [_ :island/seed ?seed]])
 
-#_(georgetown.seed/seed!)
+#_(georgetown.dev.seed/seed!)

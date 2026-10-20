@@ -2,14 +2,20 @@
   (:gen-class)
   (:require
     [bloom.omni.core :as omni]
-    [georgetown.omni-config :as omni-config]
-    [georgetown.loop :as loop]
-    [georgetown.cqrs]
-    [georgetown.push :as push]))
+    [georgetown.server.omni-config :as omni-config]
+    [georgetown.server.push :as push]
+    [georgetown.server.db :as db]
+    [georgetown.server.scheduler :as scheduler]
+    [georgetown.server.state :as state]
+    [georgetown.server.tada]
+    [georgetown.server.telemetry :as telemetry]))
 
 (defn start! []
+  (telemetry/initialize!)
   (omni/start! omni/system omni-config/omni-config)
-  (loop/initialize!)
+  ;; datascript dumps exclude tx fns
+  (state/register-functions! (db/db))
+  (scheduler/initialize!)
   (push/initialize!)
   nil)
 
@@ -17,4 +23,3 @@
   (start!))
 
 #_(start!)
-

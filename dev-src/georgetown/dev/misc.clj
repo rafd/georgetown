@@ -1,51 +1,44 @@
 (ns georgetown.dev.misc
   (:require
-    [georgetown.db :as db]))
+    [georgetown.server.db :as db]))
 
 ;; grant all residencies some money
-#_(doseq [r-id (db/q '[:find [?resident ...]
+#_(doseq [r-id (db/q (db/db) '[:find [?player ...]
                        :where
-                       [?resident :resident/id _]])]
-    (db/transact! [[:db/add r-id :resident/money-balance 1000]]))
+                       [?player :player/id _]])]
+    (db/transact! (db/db) [[:db/add r-id :player/money-balance 1000]]))
 
-#_(db/q '[:find [(pull ?resident [*]) ...]
+#_(db/q (db/db) '[:find [(pull ?player [*]) ...]
         :where
-        [?resident :resident/id _]])
+        [?player :player/id _]])
 
 (defn clear-orphaned-improvements! []
-  (->> (db/q '[:find [?improvement ...]
+  (->> (db/q (db/db) '[:find [?improvement ...]
                :where
                [?lot :lot/improvement ?improvement]
                [(missing? $ ?lot :lot/deed)]])
        (map (fn [e]
               [:db/retractEntity e]))
-       (db/transact!)))
+       (db/transact! (db/db))))
 
-(defn remove-bankrupt-players! []
-  (->> (db/q '[:find [?e ...]
+(defn remove-empty-islands! []
+  (->> (db/q '[:find [?island ...]
                :where
-               [?e :resident/id _]
-               [?e :resident/money-balance ?balance]
-               [(neg? ?balance)]])
+               [?island :island/id _]
+               [(missing? $ ?island :island/players)]])
        (map (fn [e-id]
               [:db/retractEntity e-id]))
        (db/transact!)))
 
-(defn redominate-balances! []
-  (do
-   (->> (db/q '[:find ?e ?balance
-                :where
-                [?e :resident/money-balance ?balance]
-                [(< 1000 ?balance)]])
-        (map (fn [[ e-id balance]]
-               [:db/add e-id :resident/money-balance (int (/ balance 10))]))
-        (db/transact!))
+(defn remove-bankrupt-players! []
+  (->> (db/q (db/db) '[:find [?e ...]
+               :where
+               [?e :player/id _]
+               [?e :player/money-balance ?balance]
+               [(neg? ?balance)]])
+       (map (fn [e-id]
+              [:db/retractEntity e-id]))
+       (db/transact! (db/db))))
 
-   (->> (db/q '[:find ?e ?balance
-                :where
-                [?e :island/citizen-money-balance ?balance]
-                [(< 1000 ?balance)]])
-        (map (fn [[ e-id balance]]
-               [:db/add e-id :island/citizen-money-balance (int (/ balance 10))]))
-        (db/transact!))))
+
 
