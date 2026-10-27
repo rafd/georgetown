@@ -1,5 +1,6 @@
 (ns georgetown.dev.seed
   (:require
+   [clojure.java.io :as io]
    [dat.api :as dat]
    [georgetown.server.db :as db]
    [georgetown.server.state :as s]
@@ -12,6 +13,8 @@
 (defn seed! []
   #_(db/retract-all! (db/db))
   (db/clear! (db/db))
+  ;; delete our version of the dump
+  (io/delete-file db/datascript-dump-file true)
   (db/connect!)
   (s/initialize! (db/db))
   (s/create-island! (db/db))
@@ -58,7 +61,7 @@
                  :island-id island-id
                  :tx tx})
     {:user-id user-id
-     :player-id (s/->player-id tx user-id [:island/id island-id])}))
+     :actor-id (s/->actor-id tx user-id [:island/id island-id])}))
 
 (defn seed-plus! []
   (dat/with-transaction
@@ -69,15 +72,15 @@
          lots (vec (:island/lots island))]
      (doseq [[user-index email] [[0 "alice@example.com"]
                                  #_[1 "bob@example.com"]]]
-       (let [{:keys [user-id player-id]} (join-island! {:tx tx
-                                                        :island-id island-id
-                                                        :email email})]
+       (let [{:keys [user-id actor-id]} (join-island! {:tx tx
+                                                       :island-id island-id
+                                                       :email email})]
          ;; 6 loans = 30000; builds below cost 25000
          ;; the 5000 buffer prevents tick-1 bankruptcy (taxes + loan payments)
          (dotimes [_ 6]
            (tada/exec! :command/borrow-loan!
                        {:user-id user-id
-                        :player-id player-id
+                        :actor-id actor-id
                         :tx tx}))
          (doseq [[index [improvement-type offers]]
                  (map-indexed vector
@@ -147,11 +150,11 @@
     (db/transact! (db/db) [new-island])
     (dat/with-transaction
      [tx (db/db)]
-     (let [{:keys [user-id player-id]} (join-island! {:tx tx
-                                                      :island-id island-id
-                                                      :email "load@example.com"})]
+     (let [{:keys [user-id actor-id]} (join-island! {:tx tx
+                                                     :island-id island-id
+                                                     :email "load@example.com"})]
        (db/transact! tx
-         [[:db/add [:player/id player-id] :player/money-balance 100000000]])
+         [[:db/add [:actor/id actor-id] :actor/money-balance 100000000]])
        (doseq [[lot-id improvement-type] (map vector lot-ids improvement-types)]
          (develop-lot! {:tx tx
                         :user-id user-id

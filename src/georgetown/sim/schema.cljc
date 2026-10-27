@@ -19,12 +19,10 @@
     :island/seed {:dat/type :db.type/long
                   :dat/spec types/PosInt}
     :island/public-stats {}
-    :island/government-money-balance {:dat/type :db.type/long
-                                      :dat/spec types/PosInt}
     :island/joy {:dat/type :db.type/long
                  :dat/spec types/PosInt}
-    :island/players {:dat/rel [:dat.rel/many :entity/player :player/id]
-                     :dat/component? true}
+    :island/actors {:dat/rel [:dat.rel/many :entity/actor :actor/id]
+                    :dat/component? true}
     :island/citizens {:dat/rel [:dat.rel/many :entity/citizen :citizen/id]
                   :dat/component? true}
     :island/lots {:dat/rel [:dat.rel/many :entity/lot :lot/id]
@@ -42,21 +40,24 @@
     :user/email {:dat/type :db.type/string
                  :dat/spec Email
                  :dat/unique :dat.unique/identity}
-    :user/players {:dat/rel [:dat.rel/many :entity/player :player/id]
-                   :dat/component? true}}
+    :user/actors {:dat/rel [:dat.rel/many :entity/actor :actor/id]
+                  :dat/component? true}}
 
-   :entity/player ;; users on an island
-   {:player/id {:dat/type :db.type/uuid
-                :dat/unique :dat.unique/identity}
-    :player/private-stats {}
-    :player/money-balance {:dat/type :db.type/long
-                           :dat/spec types/PosInt}
-    :player/stocks {:dat/rel [:dat.rel/many :entity/stock :stock/id]
-                    :dat/component? true}
-    :player/deeds {:dat/rel [:dat.rel/many :entity/deed :deed/id]
+   ;; economic actors on an island; human oligarchs are referenced by :user/actors, bots are not
+   :entity/actor
+   {:actor/id {:dat/type :db.type/uuid
+               :dat/unique :dat.unique/identity}
+    :actor/type {:dat/type :db.type/keyword
+                 :dat/spec [:enum :actor.type/homesteader :actor.type/state :actor.type/oligarch]}
+    :actor/private-stats {}
+    :actor/money-balance {:dat/type :db.type/long
+                          :dat/spec types/PosInt}
+    :actor/stocks {:dat/rel [:dat.rel/many :entity/stock :stock/id]
                    :dat/component? true}
-    :player/loans {:dat/rel [:dat.rel/many :entity/loan :loan/id]
-                   :dat/component? true}}
+    :actor/deeds {:dat/rel [:dat.rel/many :entity/deed :deed/id]
+                  :dat/component? true}
+    :actor/loans {:dat/rel [:dat.rel/many :entity/loan :loan/id]
+                  :dat/component? true}}
 
    :entity/citizen
    (-> {:citizen/id {:dat/type :db.type/uuid
@@ -79,7 +80,9 @@
         :citizen/residency-ticks {:dat/type :db.type/long
                                   :dat/spec [:int {:min 0}]
                                   ::generator-immigrant (fn [] 0)
-                                  ::generator-baby (fn [] 0)}}
+                                  ::generator-baby (fn [] 0)}
+        :citizen/stocks {:dat/rel [:dat.rel/many :entity/stock :stock/id]
+                         :dat/component? true}}
        (into (for [k [;; citizens have different 'preferences' with regards to how they can spend their time
                       ;; preferences range from 0.0 to 1.0, and start around 0.5
                       ;; preferences are set at birth/immigration
@@ -120,11 +123,11 @@
                   :dat/spec types/PosInt}
     :event/type {:dat/type :db.type/keyword}
     :event/source {:dat/type :db.type/keyword
-                   :dat/spec [:enum :source/player :source/simulation]}
+                   :dat/spec [:enum :source/actor :source/simulation]}
     :event/visibility {:dat/type :db.type/keyword
                        :dat/spec [:enum :visibility/public :visibility/limited :visibility/system]}
-    ;; only for :visibility/limited; not a component (retracting an event must not retract players)
-    :event/visibility-players {:dat/rel [:dat.rel/many :entity/player :player/id]}
+    ;; only for :visibility/limited; not a component (retracting an event must not retract actors)
+    :event/visibility-actors {:dat/rel [:dat.rel/many :entity/actor :actor/id]}
     ;; display dsl, interpreted by georgetown.client.ui.events; plain data, no db refs
     :event/render {}}
 

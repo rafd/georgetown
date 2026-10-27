@@ -24,6 +24,9 @@ src/
                             ;;   maintenance, deaths, loans, taxes
       api.clj               ;; game tada commands and queries;
                             ;;   the whole game action surface
+      actor_actions.clj     ;; deed/build/loan tx builders, shared by api.clj and actor rules
+      rules/                ;; tick rules (see engine.cljc)
+        actors/             ;; cpu actors: homesteaders, government (state), oligarch bots
       util/
         math.cljc
         noise.clj           ;; wraps the java-src OpenSimplex2S
@@ -35,7 +38,7 @@ src/
       api.clj               ;; auth tada commands
       tada.clj              ;; the command registry and exec!
       routes.clj            ;; /api/command, /api/state
-      push.clj              ;; per island/user/player state; the long-poll
+      push.clj              ;; per island/user/actor state; the long-poll
       email.clj             ;; magic-link auth email
       log.clj
       scheduler.clj         ;; drives tick! on a chime schedule

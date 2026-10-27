@@ -3,8 +3,8 @@
 ;; a rule is a var whose function carries rule metadata:
 ;; (defn demurrage
 ;;   {:rule/description "..."
-;;    :rule/inputs #{:world/players ...}
-;;    :rule/outputs #{:world/players ...}}
+;;    :rule/inputs #{:world/actors ...}
+;;    :rule/outputs #{:world/actors ...}}
 ;;   [inputs-map]
 ;;   outputs-map)
 ;; passed as #'demurrage (fn values lose defn metadata);

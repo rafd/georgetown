@@ -2,8 +2,8 @@
   (:require
     [georgetown.sim.blueprints :as blueprints]))
 
-(defn player-stock-amount [world player-id resource]
-  (or (get-in world [:world/players player-id :player/stocks resource :stock/amount])
+(defn actor-stock-amount [world actor-id resource]
+  (or (get-in world [:world/actors actor-id :actor/stocks resource :stock/amount])
       0.0))
 
 (defn improvement-stock-amount [world improvement-id resource]
@@ -24,8 +24,30 @@
                    (blueprints/effect-sum offer :effect.direction/from-self resource)))))
        (reduce min ##Inf)))
 
-(defn update-player-stock [world player-id resource f amount]
-  (update-in world [:world/players player-id :player/stocks resource]
+(defn citizen-stock-amount [world citizen-id resource]
+  (or (get-in world [:world/citizens citizen-id :citizen/stocks resource :stock/amount])
+      0.0))
+
+(defn actor-ids-of-type [world actor-type]
+  (->> (:world/actors world)
+       (keep (fn [[actor-id actor]]
+               (when (= actor-type (:actor/type actor))
+                 actor-id)))))
+
+(defn oligarchs [world]
+  (->> (:world/actors world)
+       (filter (fn [[_actor-id actor]]
+                 (= :actor.type/oligarch (:actor/type actor))))
+       (into {})))
+
+(defn state-actor-id [world]
+  (first (actor-ids-of-type world :actor.type/state)))
+
+(defn state-money-balance [world]
+  (get-in world [:world/actors (state-actor-id world) :actor/money-balance] 0))
+
+(defn update-actor-stock [world actor-id resource f amount]
+  (update-in world [:world/actors actor-id :actor/stocks resource]
              (fn [stock]
                (-> (or stock {:stock/resource resource
                               :stock/amount 0.0})
@@ -40,8 +62,16 @@
                    (update :stock/amount (fn [existing]
                                            (max 0.0 (f existing amount))))))))
 
-(defn update-player-money [world player-id amount]
-  (update-in world [:world/players player-id :player/money-balance] + amount))
+(defn update-citizen-stock [world citizen-id resource f amount]
+  (update-in world [:world/citizens citizen-id :citizen/stocks resource]
+             (fn [stock]
+               (-> (or stock {:stock/resource resource
+                              :stock/amount 0.0})
+                   (update :stock/amount (fn [existing]
+                                           (max 0.0 (f existing amount))))))))
+
+(defn update-actor-money [world actor-id amount]
+  (update-in world [:world/actors actor-id :actor/money-balance] + amount))
 
 (defn update-citizen-savings [world citizen-id amount]
   (update-in world [:world/citizens citizen-id :citizen/savings]

@@ -27,7 +27,7 @@
 (defn job-openings
   "Paid slots this shift; per owner, capped by how many wages the budget covers.
   Uses the owner's lowest wage, so mixed-wage owners get an upper bound."
-  [offers player-budgets]
+  [offers actor-budgets]
   (->> offers
        (filter paid-offer?)
        (group-by :offer/owner-id)
@@ -37,7 +37,7 @@
                                              (or (:allocate/capacity offer)
                                                  ##Inf)))
                                       (reduce + 0.0))
-                    budget-slots (Math/floor (/ (get player-budgets owner-id 0)
+                    budget-slots (Math/floor (/ (get actor-budgets owner-id 0)
                                                 (->> owner-offers
                                                      (map :allocate/wage)
                                                      (reduce min))))]
@@ -55,11 +55,17 @@
         income (blueprints/effect-sum offer :effect.direction/to-citizen :resource/money)
         money-cost (blueprints/effect-sum offer :effect.direction/from-citizen :resource/money)
         savings-after (max 0.0 (+ (:citizen/savings citizen) (- income money-cost)))
+        food-after (+ (get-in citizen [:citizen/stocks :resource/food :stock/amount] 0.0)
+                      (blueprints/effect-sum offer :effect.direction/to-citizen :resource/food))
         anticipated-stress (+ (if offer 0.0 (or idle-stress 0.0))
-                              (if (< savings-after (or food-price 0.0))
+                              (if (and (< food-after 1)
+                                       (< savings-after (or food-price 0.0)))
                                 constants/hungry-stress-increase
                                 0.0))
-        days-of-savings (days-of-savings savings-after prices)
+        ;; food in stock is valued as meals that no longer need to be bought
+        days-of-savings (days-of-savings (+ savings-after
+                                            (* food-after (or food-price 0.0)))
+                                         prices)
         security-term (* (:citizen/preference.security citizen)
                          (/ days-of-savings
                             (+ days-of-savings constants/security-halfway-days)))
@@ -98,7 +104,7 @@
 
 (defn greedy-allocations
   "Feasible {citizen-id offer-id}, highest coefficient first"
-  [{:keys [pairs player-budgets]}]
+  [{:keys [pairs actor-budgets]}]
   (->> pairs
        (sort-by (fn [pair]
                   (- (:pair/coefficient pair))))
@@ -107,7 +113,7 @@
                  (let [owner-id (:offer/owner-id offer)
                        wage (:allocate/wage offer)
                        capacity (get remaining-capacities offer-id (:allocate/capacity offer))
-                       budget (get remaining-budgets owner-id (get player-budgets owner-id 0))]
+                       budget (get remaining-budgets owner-id (get actor-budgets owner-id 0))]
                    (if (or (contains? allocations citizen-id)
                            (and capacity
                                 (< capacity 1))
@@ -127,10 +133,10 @@
 (defn allocate-shift
   "Assigns each citizen's current shift to at most one time-offer (nil = idle),
   maximizing the sum over citizens of sqrt(joy of the chosen offer), subject to
-  offer capacities and player wage budgets.
+  offer capacities and actor wage budgets.
   The solver is time-limited; a greedy solution warm-starts it and is the fallback
   when it finds nothing in time."
-  [{:allocate.in/keys [citizens offers player-budgets food-price shelter-price idle-stress]}]
+  [{:allocate.in/keys [citizens offers actor-budgets food-price shelter-price idle-stress]}]
   (let [prices {:food-price food-price
                 :shelter-price shelter-price
                 :idle-stress (or idle-stress 0.0)}
@@ -152,7 +158,7 @@
                       :when (and (<= (:allocate/citizen-money-cost offer)
                                      (:citizen/savings citizen))
                                  (<= (:allocate/wage offer)
-                                     (get player-budgets (:offer/owner-id offer) 0)))
+                                     (get actor-budgets (:offer/owner-id offer) 0)))
                       :let [coefficient (+ (Math/round
                                              (* 1000.0
                                                 (- (Math/sqrt (citizen-offer-joy citizen offer prices))
@@ -166,7 +172,7 @@
       idle-allocations
       (let [greedy (t/trace! {:id :allocate/greedy}
                      (greedy-allocations {:pairs pairs
-                                          :player-budgets player-budgets}))
+                                          :actor-budgets actor-budgets}))
             citizen-constraints
             (->> pairs
                  (group-by (fn [pair]
@@ -196,7 +202,7 @@
                                          [(:pair/id pair)
                                           (Math/round (double (:allocate/wage (:pair/offer pair))))]))
                                   (into {}))
-                         (long (Math/floor (double (get player-budgets owner-id 0))))])))
+                         (long (Math/floor (double (get actor-budgets owner-id 0))))])))
             solution (t/trace! {:id :allocate/ortools}
                        (ortools/solve
                          {:ortools/bool-vars (set (map :pair/id pairs))
@@ -237,26 +243,26 @@
                :allocate/capacity capacity})]
 
     "capacity-limited"
-    (job-openings [(job :a :player-1 10 3)] {:player-1 1000}) := 3
+    (job-openings [(job :a :actor-1 10 3)] {:actor-1 1000}) := 3
 
     "budget-limited"
-    (job-openings [(job :a :player-1 10 3)] {:player-1 25}) := 2
+    (job-openings [(job :a :actor-1 10 3)] {:actor-1 25}) := 2
 
     "unlimited capacity counts as budget-limited"
-    (job-openings [(job :a :player-1 10 nil)] {:player-1 45}) := 4
+    (job-openings [(job :a :actor-1 10 nil)] {:actor-1 45}) := 4
 
     "leisure (wage 0) and broke owners contribute nothing"
-    (job-openings [(job :stroll :player-1 0 10)
-                   (job :b :player-2 10 5)]
-                  {:player-1 1000
-                   :player-2 0})
+    (job-openings [(job :stroll :actor-1 0 10)
+                   (job :b :actor-2 10 5)]
+                  {:actor-1 1000
+                   :actor-2 0})
     := 0
 
     "summed across owners"
-    (job-openings [(job :a :player-1 10 3)
-                   (job :b :player-2 20 2)]
-                  {:player-1 1000
-                   :player-2 20})
+    (job-openings [(job :a :actor-1 10 3)
+                   (job :b :actor-2 20 2)]
+                  {:actor-1 1000
+                   :actor-2 20})
     := 4)
 
   "greedy-allocations respects capacity and budget"
@@ -265,17 +271,17 @@
                 :pair/offer offer
                 :pair/coefficient coefficient})
         job {:offer/id :job
-             :offer/owner-id :player-1
+             :offer/owner-id :actor-1
              :allocate/wage 10
              :allocate/capacity 1}
         farm {:offer/id :farm
-              :offer/owner-id :player-1
+              :offer/owner-id :actor-1
               :allocate/wage 10}]
     (greedy-allocations {:pairs [(pair :a job 5)
                                  (pair :b job 9)
                                  (pair :a farm 3)
                                  (pair :c farm 1)]
-                         :player-budgets {:player-1 20}})
+                         :actor-budgets {:actor-1 20}})
     := {:b :job
         :a :farm})
 
@@ -301,7 +307,7 @@
         job-offer {:offer/id :job
                    :offer/type :offer/food-market.job
                    :offer/amount 10
-                   :offer/owner-id :player-1
+                   :offer/owner-id :actor-1
                    :allocate/citizen-money-cost 0
                    :allocate/wage 10
                    :allocate/capacity 1}
@@ -318,11 +324,11 @@
                                             {:citizen/id :loner
                                              :citizen/preference.social-activity 0.0})]
               :allocate.in/offers [job-offer]
-              :allocate.in/player-budgets {:player-1 1000}}))
+              :allocate.in/actor-budgets {:actor-1 1000}}))
     := {:social :job
         :loner nil}
 
-    "player budget limits hires"
+    "actor budget limits hires"
     (->> (allocate-shift
            (merge prices
                   {:allocate.in/citizens [(assoc base-citizen :citizen/id :a)
@@ -330,10 +336,10 @@
                    :allocate.in/offers [{:offer/id :farm-job
                                          :offer/type :offer/farm.job
                                          :offer/amount 10
-                                         :offer/owner-id :player-1
+                                         :offer/owner-id :actor-1
                                          :allocate/citizen-money-cost 0
                                          :allocate/wage 10}]
-                   :allocate.in/player-budgets {:player-1 10}}))
+                   :allocate.in/actor-budgets {:actor-1 10}}))
          vals
          (remove nil?)
          count)
@@ -345,10 +351,10 @@
              {:allocate.in/citizens [(assoc base-citizen :citizen/id :a)]
               :allocate.in/offers [{:offer/id :stroll
                                     :offer/type :offer/park.leisure
-                                    :offer/owner-id :player-1
+                                    :offer/owner-id :actor-1
                                     :allocate/citizen-money-cost 500
                                     :allocate/wage 0}]
-              :allocate.in/player-budgets {:player-1 1000}}))
+              :allocate.in/actor-budgets {:actor-1 1000}}))
     := {:a nil}
 
     "broke citizen still takes a paying job"
@@ -360,10 +366,10 @@
               :allocate.in/offers [{:offer/id :farm-job
                                     :offer/type :offer/farm.job
                                     :offer/amount 100
-                                    :offer/owner-id :player-1
+                                    :offer/owner-id :actor-1
                                     :allocate/citizen-money-cost 0
                                     :allocate/wage 100}]
-              :allocate.in/player-budgets {:player-1 1000}}))
+              :allocate.in/actor-budgets {:actor-1 1000}}))
     := {:broke :farm-job}
 
     "broke bookworm takes a low-wage job over free reading"
@@ -382,18 +388,18 @@
                                       :citizen/mental-stress 0.05})]
        :allocate.in/offers [{:offer/id :reading
                              :offer/type :offer/library.reading
-                             :offer/owner-id :player-1
+                             :offer/owner-id :actor-1
                              :allocate/citizen-money-cost 0
                              :allocate/wage 0
                              :allocate/capacity 20}
                             {:offer/id :market-job
                              :offer/type :offer/food-market.job
                              :offer/amount 8
-                             :offer/owner-id :player-1
+                             :offer/owner-id :actor-1
                              :allocate/citizen-money-cost 0
                              :allocate/wage 8
                              :allocate/capacity 1}]
-       :allocate.in/player-budgets {:player-1 1000}})
+       :allocate.in/actor-budgets {:actor-1 1000}})
     := {:bookworm :market-job}
 
     "funded bookworm keeps reading"
@@ -412,16 +418,16 @@
                                       :citizen/mental-stress 0.05})]
        :allocate.in/offers [{:offer/id :reading
                              :offer/type :offer/library.reading
-                             :offer/owner-id :player-1
+                             :offer/owner-id :actor-1
                              :allocate/citizen-money-cost 0
                              :allocate/wage 0
                              :allocate/capacity 20}
                             {:offer/id :market-job
                              :offer/type :offer/food-market.job
                              :offer/amount 8
-                             :offer/owner-id :player-1
+                             :offer/owner-id :actor-1
                              :allocate/citizen-money-cost 0
                              :allocate/wage 8
                              :allocate/capacity 1}]
-       :allocate.in/player-budgets {:player-1 1000}})
+       :allocate.in/actor-budgets {:actor-1 1000}})
     := {:bookworm :reading}))

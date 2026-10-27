@@ -1,5 +1,6 @@
 (ns georgetown.server.push
   (:require
+    [clojure.walk :as walk]
     [bloom.commons.uuid :as uuid]
     [bloom.commons.muuntaja :as mj]
     [org.httpkit.server :as http]
@@ -8,6 +9,23 @@
     [georgetown.server.state :as s]
     [georgetown.server.db :as db-api]
     [georgetown.server.events :as events]))
+
+(def single-owner-reverse-refs
+  #{:actor/_deeds
+    :user/_actors
+    :improvement/_offers})
+
+(defn unwrap-single-owner-reverse-refs
+  ;; datascript pulls reverse component refs as a vector, but each has at most one owner
+  [data]
+  (walk/postwalk
+    (fn [form]
+      (if (and (map-entry? form)
+               (contains? single-owner-reverse-refs (key form))
+               (sequential? (val form)))
+        [(key form) (first (val form))]
+        form))
+    data))
 
 (defn island-state
   [db island-id]
@@ -18,11 +36,12 @@
                 ;; don't use [*] here, to avoid leaking private information
                 [:island/id
                  :island/epoch
-                 :island/government-money-balance
                  :island/public-stats
                  :island/joy
-                 {:island/players
-                  [:player/id]}
+                 {:island/actors
+                          [:actor/id
+                           :actor/type
+                           {:user/_actors [:user/id]}]}
                  {:island/citizens [*]}
                  {:island/lots
                   [:lot/id
@@ -33,9 +52,10 @@
                    {:lot/deed
                     [:deed/id
                      :deed/rate
-                     {:player/_deeds
-                      [:player/id
-                       {:user/_players
+                     {:actor/_deeds
+                      [:actor/id
+                               :actor/type
+                       {:user/_actors
                         [:user/id]}]}]}
                    {:lot/improvement
                     [:improvement/id
@@ -44,7 +64,8 @@
           :where
           [?island :island/id ?island-id]]
           island-id)
-    (assoc :island/events (events/recent-public-events db island-id))))
+    (assoc :island/events (events/recent-public-events db island-id))
+    unwrap-single-owner-reverse-refs))
 
 (defn user-state
   [db user-id]
@@ -55,25 +76,25 @@
             [?user :user/id ?user-id]]
           user-id)))
 
-(defn player-state
+(defn actor-state
   [db user-id island-id]
   (when user-id
     (some->
-      (db-api/q db '[:find (pull ?player
-                        [:player/id
-                         :player/money-balance
-                         :player/private-stats
-                         {:player/stocks
+      (db-api/q db '[:find (pull ?actor
+                        [:actor/id
+                         :actor/money-balance
+                         :actor/private-stats
+                         {:actor/stocks
                           [:stock/id
                            :stock/resource
                            :stock/amount]}
-                         {:player/loans
+                         {:actor/loans
                           [:loan/id
                            :loan/amount
                            :loan/daily-payment-amount
                            :loan/minimum-daily-payment-amount
                            :loan/annual-interest-rate]}
-                         {:player/deeds
+                         {:actor/deeds
                           [:deed/id
                            :deed/rate-changed-at
                            {:lot/_deed
@@ -94,13 +115,14 @@
             :where
             [?user :user/id ?user-id]
             [?island :island/id ?island-id]
-            [?island :island/players ?player]
-            [?user :user/players ?player]]
+            [?island :island/actors ?actor]
+            [?user :user/actors ?actor]]
             user-id
             island-id)
-      (as-> player
-        (assoc player :player/events
-               (events/recent-limited-events db island-id (:player/id player)))))))
+      (as-> actor
+        (assoc actor :actor/events
+               (events/recent-limited-events db island-id (:actor/id actor))))
+      unwrap-single-owner-reverse-refs)))
 
 ;; map of session-id -> {:sub/channel ... :sub/user-id ... :sub/island-id ...}
 (defonce subscriptions (atom {}))
@@ -120,7 +142,7 @@
          :body
          {:client-state/island (island-state db island-id)
           :client-state/user (user-state db user-id)
-          :client-state/player (player-state db user-id island-id)}}
+          :client-state/actor (actor-state db user-id island-id)}}
         {:status 400})
       (http/as-channel request
         {:on-open (fn [ch]
@@ -145,7 +167,7 @@
   [db]
   ;; minimally calculate the various states
   ;; island-state is the same for all watchers of an island
-  ;; user-state and player-state would be the same for a user with multiple sessions open
+  ;; user-state and actor-state would be the same for a user with multiple sessions open
   (t/trace! {:id :push/on-db-change
              :data {:subscription-count (count @subscriptions)}}
     (let [subscriptions-snapshot @subscriptions ;; deref once and reuse, to avoid race conditions
@@ -166,7 +188,7 @@
         (let [response (encode-client-state
                          {:client-state/island (island-states island-id)
                           :client-state/user (user-states user-id)
-                          :client-state/player (player-state db user-id island-id)})]
+                          :client-state/actor (actor-state db user-id island-id)})]
           (doseq [{:sub/keys [channel]} group-subscriptions]
             (http/send! channel response)))))))
 

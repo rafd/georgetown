@@ -35,8 +35,8 @@
           [:span "total"]
           [ui/resource-amount (:sim.out/net-money-balance stats) 0 :resource/money]]
          [:div {:tw kv-row-tw}
-          [:span "player"]
-          [ui/resource-amount (:sim.out/player-money-balance stats) 0 :resource/money]]
+          [:span "oligarchs"]
+          [ui/resource-amount (:sim.out/oligarch-money-balance stats) 0 :resource/money]]
          [:div {:tw kv-row-tw}
           [:span "citizen"]
           [ui/resource-amount (:sim.out/total-citizen-savings stats) 0 :resource/money]]
@@ -46,7 +46,7 @@
          [:div {:tw kv-row-tw}
           [ui/label-with-info
            "ratio"
-           "player cash as a share of total cash"]
+           "oligarch cash as a share of total cash"]
           [ui/value (ui/format (:sim.out/cash-ratio-after stats) 3)]]
          [:div {:tw kv-row-tw}
           [ui/label-with-info
@@ -56,8 +56,8 @@
         [:td
          [:span {:tw "text-xs"} "total"]
          [dataviz/multi-sparkline (x-stats [x/ALL :sim.out/net-money-balance])]
-         [:span {:tw "text-xs"} "players"]
-         [dataviz/multi-sparkline (x-stats [x/ALL :sim.out/player-money-balance])]
+         [:span {:tw "text-xs"} "oligarchs"]
+         [dataviz/multi-sparkline (x-stats [x/ALL :sim.out/oligarch-money-balance])]
          [:span {:tw "text-xs"} "citizens"]
          [dataviz/multi-sparkline (x-stats [x/ALL :sim.out/total-citizen-savings])]
          [:span {:tw "text-xs"} "government"]

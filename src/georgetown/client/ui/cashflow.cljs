@@ -53,11 +53,11 @@
         offers (improvement-id->offers (:improvement/id improvement))
         revenue-offer (->> offers
                            (keep (fn [offer]
-                                   (offer-with-net-amount offer :effect.direction/to-player)))
+                                   (offer-with-net-amount offer :effect.direction/to-actor)))
                            first)
         expense-offer (->> offers
                            (keep (fn [offer]
-                                   (offer-with-net-amount offer :effect.direction/from-player)))
+                                   (offer-with-net-amount offer :effect.direction/from-actor)))
                            first)
         ;; deed rate is charged each tick; show per-day
         deed-rate-per-day (- (* time/ticks-per-day (:deed/rate deed)))]

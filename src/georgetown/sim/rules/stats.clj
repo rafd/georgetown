@@ -10,7 +10,7 @@
                   :world/dead-citizen-ids :world/emigrant-citizen-ids
                   :world/hungry-citizen-ids :world/unhoused-citizen-ids
                   :world/final-citizen-savings :world/final-net-money-balance
-                  :world/final-player-balance-total :world/government-money-balance
+                  :world/final-oligarch-balance-total :world/final-state-balance
                   :world/helicopter-money :world/cash-ratio-before :world/cash-ratio-after
                   :world/interest-rate}
    :rule/outputs #{:world/public-stats :world/joy}}
@@ -19,7 +19,7 @@
                  dead-citizen-ids emigrant-citizen-ids
                  hungry-citizen-ids unhoused-citizen-ids
                  final-citizen-savings final-net-money-balance
-                 final-player-balance-total government-money-balance
+                 final-oligarch-balance-total final-state-balance
                  helicopter-money cash-ratio-before cash-ratio-after
                  interest-rate]}]
   (let [population (count citizens)
@@ -76,8 +76,8 @@
                             :resource/shelter shelter-stats}
         :sim.out/joy joy
         :sim.out/net-money-balance final-net-money-balance
-        :sim.out/player-money-balance final-player-balance-total
-        :sim.out/government-money-balance government-money-balance
+        :sim.out/oligarch-money-balance final-oligarch-balance-total
+        :sim.out/government-money-balance final-state-balance
         :sim.out/helicopter-money helicopter-money
         :sim.out/cash-ratio-before cash-ratio-before
         :sim.out/cash-ratio-after cash-ratio-after

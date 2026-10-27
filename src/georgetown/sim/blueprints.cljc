@@ -8,7 +8,7 @@
          :blueprint/label "House"
          :blueprint/icon "🏠"
          :blueprint/description "Provides shelter"
-         :blueprint/player-buildable? true
+         :blueprint/user-buildable? true
          :blueprint/price 5000
          :blueprint/offerables
          [{:offerable/id :offer/house.rental
@@ -27,7 +27,7 @@
            [[:effect.direction/from-citizen :resource/time 1]
             [:effect.direction/from-citizen :resource/money :var/rent-rate]
             [:effect.direction/to-citizen :resource/shelter 1]
-            [:effect.direction/to-player :resource/money :var/rent-rate]
+            [:effect.direction/to-actor :resource/money :var/rent-rate]
             [:effect.direction/to-citizen :citizen/physical-stress -0.1]
             [:effect.direction/to-citizen :citizen/mental-stress -0.1]]}]}
 
@@ -35,7 +35,7 @@
          :blueprint/label "Apartment"
          :blueprint/icon "🏢"
          :blueprint/description "Provides shelter"
-         :blueprint/player-buildable? true
+         :blueprint/user-buildable? true
          :blueprint/price 50000
          :blueprint/offerables
          [{:offerable/id :offer/apartment.rental
@@ -54,16 +54,58 @@
            [[:effect.direction/from-citizen :resource/time 1]
             [:effect.direction/from-citizen :resource/money :var/rent-rate]
             [:effect.direction/to-citizen :resource/shelter 1]
-            [:effect.direction/to-player :resource/money :var/rent-rate]
+            [:effect.direction/to-actor :resource/money :var/rent-rate]
             [:effect.direction/to-citizen :citizen/physical-stress -0.1]
             [:effect.direction/to-citizen :citizen/mental-stress -0.05]]}]}
 
+
+        {:blueprint/id :improvement.type/homestead
+         :blueprint/label "Homestead"
+         :blueprint/icon "🛖"
+         :blueprint/description "Free shelter and subsistence farming, built by homesteaders"
+         :blueprint/user-buildable? false
+         :blueprint/price 0
+         :blueprint/offerables
+         [{:offerable/id :offer/homestead.shelter
+           :offerable/label "Shelter"
+           :offerable/icon "🛏️"
+           :offerable/activity-weights {:citizen/preference.spiritual-activity 0.0
+                                        :citizen/preference.social-activity 0.0
+                                        :citizen/preference.physical-activity 0.0
+                                        :citizen/preference.intellectual-activity 0.0}
+           :offerable/capacity 2
+           :offerable/time-shifts #{:time-shift/night}
+           :offerable/var []
+           :offerable/effects
+           [[:effect.direction/from-citizen :resource/time 1]
+            [:effect.direction/to-citizen :resource/shelter 1]
+            [:effect.direction/to-citizen :citizen/physical-stress -0.05]
+            [:effect.direction/to-citizen :citizen/mental-stress -0.05]]}
+          {:offerable/id :offer/homestead.farming
+           :offerable/label "Farming"
+           :offerable/icon "🌱"
+           :offerable/activity-weights {:citizen/preference.spiritual-activity 0.1
+                                        :citizen/preference.social-activity 0.1
+                                        :citizen/preference.physical-activity 0.7
+                                        :citizen/preference.intellectual-activity 0.1}
+           :offerable/capacity 2
+           :offerable/time-shifts #{:time-shift/morning
+                                    :time-shift/afternoon}
+           :offerable/skill-productivity-weights {:citizen/skill.intellect 0.1
+                                                  :citizen/skill.fitness 0.8
+                                                  :citizen/skill.social 0.1}
+           :offerable/var []
+           :offerable/effects
+           [[:effect.direction/from-citizen :resource/time 1]
+            [:effect.direction/to-citizen :resource/food 4]
+            [:effect.direction/to-citizen :citizen/physical-stress 0.05]
+            [:effect.direction/to-citizen :citizen/mental-stress 0.01]]}]}
 
         {:blueprint/id :improvement.type/park
          :blueprint/label "Park"
          :blueprint/icon "🌳"
          :blueprint/description "A tranquil place for replenish the soul"
-         :blueprint/player-buildable? true
+         :blueprint/user-buildable? true
          :blueprint/price 5000
          :blueprint/offerables
          [{:offerable/id :offer/park.leisure
@@ -85,13 +127,13 @@
             [:effect.direction/from-citizen :resource/money :var/entry-fee]
             [:effect.direction/to-citizen :citizen/physical-stress -0.02]
             [:effect.direction/to-citizen :citizen/mental-stress -0.02]
-            [:effect.direction/to-player :resource/money :var/entry-fee]]}]}
+            [:effect.direction/to-actor :resource/money :var/entry-fee]]}]}
 
         {:blueprint/id :improvement.type/farm
          :blueprint/label "Farm"
          :blueprint/icon "🌽"
          :blueprint/description "Produces food"
-         :blueprint/player-buildable? true
+         :blueprint/user-buildable? true
          :blueprint/price 5000
          :blueprint/offerables
          [{:offerable/id :offer/farm.job
@@ -115,14 +157,14 @@
             [:effect.direction/to-citizen :resource/money :var/job-rate]
             [:effect.direction/to-citizen :citizen/physical-stress 0.05]
             [:effect.direction/to-citizen :citizen/mental-stress 0.01]
-            [:effect.direction/from-player :resource/money :var/job-rate]
-            [:effect.direction/to-player :resource/food 10]]}]}
+            [:effect.direction/from-actor :resource/money :var/job-rate]
+            [:effect.direction/to-actor :resource/food 10]]}]}
 
         {:blueprint/id :improvement.type/food-market
          :blueprint/label "Food Market"
          :blueprint/icon "🛒"
-         :blueprint/description "Players sell food to Citizens"
-         :blueprint/player-buildable? true
+         :blueprint/description "Actors sell food to Citizens"
+         :blueprint/user-buildable? true
          :blueprint/price 5000
          :blueprint/stocks [{:stock/resource :resource/labour}]
          :blueprint/offerables
@@ -149,7 +191,7 @@
             [:effect.direction/to-citizen :citizen/physical-stress 0.02]
             [:effect.direction/to-citizen :citizen/mental-stress 0.02]
             [:effect.direction/to-self :resource/labour 1]
-            [:effect.direction/from-player :resource/money :var/job-rate]]}
+            [:effect.direction/from-actor :resource/money :var/job-rate]]}
 
           {:offerable/id :offer/food-market.offer
            :offerable/label "Selling Food"
@@ -169,14 +211,14 @@
            [[:effect.direction/from-citizen :resource/money :var/food-price]
             [:effect.direction/to-citizen :resource/food 1]
             [:effect.direction/from-self :resource/labour 0.05]
-            [:effect.direction/from-player :resource/food 1]
-            [:effect.direction/to-player :resource/money :var/food-price]]}]}
+            [:effect.direction/from-actor :resource/food 1]
+            [:effect.direction/to-actor :resource/money :var/food-price]]}]}
 
         {:blueprint/id :improvement.type/big-farm
          :blueprint/label "Big Farm"
          :blueprint/icon "🚜"
          :blueprint/description "Produces food"
-         :blueprint/player-buildable? true
+         :blueprint/user-buildable? true
          :blueprint/price 50000
          :blueprint/offerables
          [{:offerable/id :offer/big-farm.job
@@ -201,14 +243,14 @@
             [:effect.direction/to-citizen :resource/money :var/job-rate]
             [:effect.direction/to-citizen :citizen/physical-stress 0.04]
             [:effect.direction/to-citizen :citizen/mental-stress 0.01]
-            [:effect.direction/from-player :resource/money :var/job-rate]
-            [:effect.direction/to-player :resource/food 20]]}]}
+            [:effect.direction/from-actor :resource/money :var/job-rate]
+            [:effect.direction/to-actor :resource/food 20]]}]}
 
         {:blueprint/id :improvement.type/movie-theatre
          :blueprint/label "Movie Theatre"
          :blueprint/icon "🎬"
          :blueprint/description "Citizens watch movies to unwind"
-         :blueprint/player-buildable? true
+         :blueprint/user-buildable? true
          :blueprint/price 20000
          :blueprint/stocks [{:stock/resource :resource/labour}]
          :blueprint/offerables
@@ -234,7 +276,7 @@
             [:effect.direction/to-citizen :citizen/physical-stress 0.01]
             [:effect.direction/to-citizen :citizen/mental-stress 0.02]
             [:effect.direction/to-self :resource/labour 1]
-            [:effect.direction/from-player :resource/money :var/job-rate]]}
+            [:effect.direction/from-actor :resource/money :var/job-rate]]}
           {:offerable/id :offer/movie-theatre.screening
            :offerable/label "Movie Screening"
            :offerable/icon "🍿"
@@ -253,13 +295,13 @@
             [:effect.direction/from-citizen :resource/money :var/ticket-price]
             [:effect.direction/to-citizen :citizen/mental-stress -0.15]
             [:effect.direction/from-self :resource/labour 0.1]
-            [:effect.direction/to-player :resource/money :var/ticket-price]]}]}
+            [:effect.direction/to-actor :resource/money :var/ticket-price]]}]}
 
         {:blueprint/id :improvement.type/gym
          :blueprint/label "Gym"
          :blueprint/icon "🏋️"
          :blueprint/description "Citizens work out to build fitness"
-         :blueprint/player-buildable? true
+         :blueprint/user-buildable? true
          :blueprint/price 10000
          :blueprint/stocks [{:stock/resource :resource/labour}]
          :blueprint/offerables
@@ -286,7 +328,7 @@
             [:effect.direction/to-citizen :citizen/physical-stress 0.02]
             [:effect.direction/to-citizen :citizen/mental-stress 0.01]
             [:effect.direction/to-self :resource/labour 1]
-            [:effect.direction/from-player :resource/money :var/job-rate]]}
+            [:effect.direction/from-actor :resource/money :var/job-rate]]}
           {:offerable/id :offer/gym.workout
            :offerable/label "Workout"
            :offerable/icon "💪"
@@ -308,13 +350,13 @@
             [:effect.direction/to-citizen :citizen/mental-stress -0.05]
             [:effect.direction/to-citizen :citizen/physical-stress 0.02]
             [:effect.direction/from-self :resource/labour 0.05]
-            [:effect.direction/to-player :resource/money :var/entry-fee]]}]}
+            [:effect.direction/to-actor :resource/money :var/entry-fee]]}]}
 
         {:blueprint/id :improvement.type/library
          :blueprint/label "Library"
          :blueprint/icon "📚"
          :blueprint/description "A quiet place to read and learn"
-         :blueprint/player-buildable? true
+         :blueprint/user-buildable? true
          :blueprint/price 15000
          :blueprint/offerables
          [{:offerable/id :offer/library.reading
@@ -336,13 +378,13 @@
             [:effect.direction/from-citizen :resource/money :var/entry-fee]
             [:effect.direction/to-citizen :citizen/skill.intellect 0.01]
             [:effect.direction/to-citizen :citizen/mental-stress -0.05]
-            [:effect.direction/to-player :resource/money :var/entry-fee]]}]}
+            [:effect.direction/to-actor :resource/money :var/entry-fee]]}]}
 
         {:blueprint/id :improvement.type/pub
          :blueprint/label "Pub"
          :blueprint/icon "🍺"
          :blueprint/description "Citizens socialize over a pint"
-         :blueprint/player-buildable? true
+         :blueprint/user-buildable? true
          :blueprint/price 15000
          :blueprint/stocks [{:stock/resource :resource/labour}]
          :blueprint/offerables
@@ -367,7 +409,7 @@
             [:effect.direction/to-citizen :citizen/physical-stress 0.01]
             [:effect.direction/to-citizen :citizen/mental-stress 0.03]
             [:effect.direction/to-self :resource/labour 1]
-            [:effect.direction/from-player :resource/money :var/job-rate]]}
+            [:effect.direction/from-actor :resource/money :var/job-rate]]}
           {:offerable/id :offer/pub.night-out
            :offerable/label "A Night Out"
            :offerable/icon "🍻"
@@ -387,13 +429,13 @@
             [:effect.direction/to-citizen :citizen/skill.social 0.01]
             [:effect.direction/to-citizen :citizen/physical-stress 0.02]
             [:effect.direction/from-self :resource/labour 0.1]
-            [:effect.direction/to-player :resource/money :var/drink-price]]}]}
+            [:effect.direction/to-actor :resource/money :var/drink-price]]}]}
 
         {:blueprint/id :improvement.type/spa
          :blueprint/label "Spa"
          :blueprint/icon "🧖"
          :blueprint/description "Deep relaxation for body and mind"
-         :blueprint/player-buildable? true
+         :blueprint/user-buildable? true
          :blueprint/price 30000
          :blueprint/stocks [{:stock/resource :resource/labour}]
          :blueprint/offerables
@@ -420,7 +462,7 @@
             [:effect.direction/to-citizen :citizen/physical-stress 0.01]
             [:effect.direction/to-citizen :citizen/mental-stress 0.02]
             [:effect.direction/to-self :resource/labour 1]
-            [:effect.direction/from-player :resource/money :var/job-rate]]}
+            [:effect.direction/from-actor :resource/money :var/job-rate]]}
           {:offerable/id :offer/spa.treatment
            :offerable/label "Spa Treatment"
            :offerable/icon "💆"
@@ -441,13 +483,13 @@
             [:effect.direction/to-citizen :citizen/physical-stress -0.2]
             [:effect.direction/to-citizen :citizen/mental-stress -0.1]
             [:effect.direction/from-self :resource/labour 0.25]
-            [:effect.direction/to-player :resource/money :var/treatment-price]]}]}
+            [:effect.direction/to-actor :resource/money :var/treatment-price]]}]}
 
         {:blueprint/id :improvement.type/monument
          :blueprint/label "Monument"
          :blueprint/icon "🗿"
          :blueprint/description "It's not good for anything, but looks cool I guess?"
-         :blueprint/player-buildable? true
+         :blueprint/user-buildable? true
          :blueprint/price 500000
          :blueprint/offerables []}
         ]
@@ -531,10 +573,11 @@
                                       [direction target]))
                                set)]
     (cond
-      (contains? direction-targets [:effect.direction/to-citizen :resource/food])
-      :offer.category/food-sale
+      ;; before food-sale: a job can pay citizens in food
       (contains? direction-targets [:effect.direction/from-citizen :resource/time])
       :offer.category/time
+      (contains? direction-targets [:effect.direction/to-citizen :resource/food])
+      :offer.category/food-sale
       :else
       :offer.category/other)))
 
@@ -543,8 +586,8 @@
   [offerable]
   (->> (:offerable/effects offerable)
        (keep (fn [[direction target _amount]]
-               (when (and (contains? #{:effect.direction/from-player
-                                       :effect.direction/to-player
+               (when (and (contains? #{:effect.direction/from-actor
+                                       :effect.direction/to-actor
                                        :effect.direction/to-citizen} direction)
                           (contains? types/resources target)
                           (not= :resource/money target))

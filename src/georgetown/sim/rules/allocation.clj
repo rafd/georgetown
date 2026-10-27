@@ -53,17 +53,20 @@
                            :citizen/skill.intellect :citizen/skill.fitness :citizen/skill.social} target)
               (update-in world* [:world/citizens citizen-id target]
                          (fn [value] (math/clamp01 (+ value amount))))
+              (= :resource/food target)
+              (world/update-citizen-stock world* citizen-id target +
+                                          (* amount productivity-factor))
               :else
               world*)
-            :effect.direction/from-player
+            :effect.direction/from-actor
             (if (= :resource/money target)
-              (world/update-player-money world* (:offer/owner-id offer) (- amount))
-              (world/update-player-stock world* (:offer/owner-id offer) target - amount))
-            :effect.direction/to-player
+              (world/update-actor-money world* (:offer/owner-id offer) (- amount))
+              (world/update-actor-stock world* (:offer/owner-id offer) target - amount))
+            :effect.direction/to-actor
             (if (= :resource/money target)
-              (world/update-player-money world* (:offer/owner-id offer) amount)
-              (world/update-player-stock world* (:offer/owner-id offer) target +
-                                         (* amount productivity-factor)))
+              (world/update-actor-money world* (:offer/owner-id offer) amount)
+              (world/update-actor-stock world* (:offer/owner-id offer) target +
+                                        (* amount productivity-factor)))
             :effect.direction/from-self
             (world/update-improvement-stock world* (:offer/improvement-id offer) target - amount)
             :effect.direction/to-self
@@ -94,7 +97,7 @@
          (map (fn [offer]
                 (assoc offer
                   :allocate/citizen-money-cost (blueprints/effect-sum offer :effect.direction/from-citizen :resource/money)
-                  :allocate/wage (blueprints/effect-sum offer :effect.direction/from-player :resource/money)
+                  :allocate/wage (blueprints/effect-sum offer :effect.direction/from-actor :resource/money)
                   :allocate/capacity (offer-effective-capacity world offer))))
          (remove (fn [offer]
                    (and (some? (:allocate/capacity offer))
@@ -110,25 +113,25 @@
 
 (defn allocation
   {:rule/description "Citizens are assigned to time offers (jobs, leisure and, at night, shelter) for the shift"
-   :rule/inputs #{:world/shift :world/offers :world/citizens :world/players
+   :rule/inputs #{:world/shift :world/offers :world/citizens :world/actors
                   :world/improvements :world/utilizations
                   :world/food-stats :world/shelter-stats :world/previous-public-stats}
-   :rule/outputs #{:world/citizens :world/players :world/improvements :world/utilizations
+   :rule/outputs #{:world/citizens :world/actors :world/improvements :world/utilizations
                    :world/allocation-stats :world/shelter-stats :world/unhoused-citizen-ids}}
   [world]
   (let [night? (= :time-shift/night (:world/shift world))
         time-offers (shift-time-offers world)
-        player-budgets (->> (:world/players world)
-                            (map (fn [[player-id player]]
-                                   [player-id
-                                    (max 0 (:player/money-balance player))]))
-                            (into {}))
+        actor-budgets (->> (:world/actors world)
+                           (map (fn [[actor-id actor]]
+                                  [actor-id
+                                   (max 0 (:actor/money-balance actor))]))
+                           (into {}))
         prices {:food-price (get-in world [:world/food-stats :clearing-price])
                 :shelter-price (get-in world [:world/shelter-stats :clearing-price])}
         allocations (allocate/allocate-shift
                       {:allocate.in/citizens (vals (:world/citizens world))
                        :allocate.in/offers time-offers
-                       :allocate.in/player-budgets player-budgets
+                       :allocate.in/actor-budgets actor-budgets
                        :allocate.in/food-price (:food-price prices)
                        :allocate.in/shelter-price (:shelter-price prices)
                        :allocate.in/idle-stress (if night?
@@ -219,9 +222,9 @@
                 :job-seeker-count (count job-seeker-ids)
                 :job-seekers-employed-count (count (set/intersection job-seeker-ids
                                                                     employed-citizen-ids))
-                :job-openings (allocate/job-openings time-offers player-budgets)})
+                :job-openings (allocate/job-openings time-offers actor-budgets)})
         (select-keys [:world/citizens
-                      :world/players
+                      :world/actors
                       :world/improvements
                       :world/utilizations
                       :world/allocation-stats
@@ -246,18 +249,18 @@
            :world/offers [{:offer/id :workout
                            :offer/type :offer/gym.workout
                            :offer/amount 5
-                           :offer/owner-id :player-1
+                           :offer/owner-id :actor-1
                            :offer/improvement-id :gym
                            :offer/category :offer.category/time}
                           {:offer/id :gym-job
                            :offer/type :offer/gym.job
                            :offer/amount 10
-                           :offer/owner-id :player-1
+                           :offer/owner-id :actor-1
                            :offer/improvement-id :gym
                            :offer/category :offer.category/time}
                           {:offer/id :stroll
                            :offer/type :offer/park.leisure
-                           :offer/owner-id :player-1
+                           :offer/owner-id :actor-1
                            :offer/improvement-id :park
                            :offer/category :offer.category/time}]})
         capacities-by-offer-id
@@ -290,7 +293,7 @@
                :world/offers [{:offer/id :rental
                                :offer/type :offer/house.rental
                                :offer/amount 3
-                               :offer/owner-id :player-1
+                               :offer/owner-id :actor-1
                                :offer/improvement-id :house
                                :offer/category :offer.category/time}]}]
     (->> (shift-time-offers (assoc world :world/shift :time-shift/night))

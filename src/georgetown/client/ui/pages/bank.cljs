@@ -62,19 +62,20 @@
                   :type "number"
                   :name "amount"
                   :min 1
+                  ;; ceil, so that the default pays the loan off entirely
                   :default-value (max
                                    0
                                    (min
-                                     @state/money-balance
-                                     (:loan/amount loan)))}]
+                                     (Math/floor @state/money-balance)
+                                     (Math/ceil (:loan/amount loan))))}]
          [ui/button {} "Repay"]]
         [:div
          [ui/button {:on-click
                      (fn [e]
                        (state/exec!
                          :command/borrow-loan!
-                         {:player-id
-                          (:player/id @state/player)}))}
+                         {:actor-id
+                          (:actor/id @state/actor)}))}
           "Borrow"]])]]]])
 
 (defn bank-view []
@@ -82,15 +83,15 @@
    [:h1 "Bank"]
    [:h2 "Outstanding Loans"]
    [:div {:tw "space-y-2"}
-    (for [loan (->> @state/player
-                    :player/loans)]
+    (for [loan (->> @state/actor
+                    :actor/loans)]
       ^{:key (:loan/id loan)}
       [loan-view loan])]
 
    [:h2 "New Loan Offer"]
    (if-let [offer (debt/next-potential-loan
-                    (->> @state/player
-                         :player/loans
+                    (->> @state/actor
+                         :actor/loans
                          count))]
      [loan-view offer]
      "None")])

@@ -8,7 +8,16 @@
 (defn generate
   ([seed]
    {:island/id (uuid/random)
-    :island/government-money-balance 10000
+    :island/actors [{:actor/id (uuid/random)
+                     :actor/type :actor.type/homesteader
+                     :actor/money-balance 0}
+                    {:actor/id (uuid/random)
+                     :actor/type :actor.type/state
+                     :actor/money-balance 10000}
+                    ;; no :user/actors ref, so a bot
+                    {:actor/id (uuid/random)
+                     :actor/type :actor.type/oligarch
+                     :actor/money-balance 0}]
     :island/epoch 0
     :island/joy 0
     :island/seed seed

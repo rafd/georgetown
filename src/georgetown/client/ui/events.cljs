@@ -6,11 +6,26 @@
     [georgetown.client.ui.common :as ui]
     [georgetown.sim.blueprints :as blueprints]))
 
-(defn player-view
-  [{:keys [player-id]}]
-  ;; no player page exists, so this is not a link
-  [:span {:title (str player-id)}
-   (subs (str player-id) 0 8)])
+(defn actor-label
+  [actor-id]
+  (let [actor (->> (:island/actors @state/island)
+                   (filter (fn [actor]
+                             (= actor-id (:actor/id actor))))
+                   first)
+        short-id (subs (str actor-id) (- (count (str actor-id)) 8))]
+    (or (get {:actor.type/homesteader "Homesteaders"
+              :actor.type/state "Government"}
+             (:actor/type actor))
+        (if (and actor
+                 (empty? (:user/_actors actor)))
+          (str "🤖 " short-id)
+          short-id))))
+
+(defn actor-view
+  [{:keys [actor-id]}]
+  ;; no actor page exists, so this is not a link
+  [:span {:title (str actor-id)}
+   (actor-label actor-id)])
 
 (defn citizen-view
   [{:keys [citizen-id citizen-name]}]
@@ -42,7 +57,7 @@
    (ui/format amount 0) " " [ui/resource-icon :resource/money]])
 
 (def node-views
-  {::render/player #'player-view
+  {::render/actor #'actor-view
    ::render/citizen #'citizen-view
    ::render/lot #'lot-view
    ::render/improvement #'improvement-view

@@ -5,6 +5,7 @@
     [georgetown.server.db :as db]
     [georgetown.server.events :as events]
     [georgetown.server.state :as s]
+    [georgetown.sim.actor-actions :as actions]
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.debt :as debt]
     [georgetown.sim.time :as time]))
@@ -21,7 +22,8 @@
                                       :lot/y
                                       :lot/elevation
                                       :lot/moisture]}
-                       :island/players]))}
+                       {:island/actors [:actor/id
+                                        {:user/_actors [:user/id]}]}]))}
    {:id :command/create-island!
     :params [:map
              [:user-id {:optional true} [:maybe :uuid]]]
@@ -38,22 +40,23 @@
     (fn [{:keys [tx user-id island-id]}]
       [[#(s/exists? tx :user/id user-id)]
        [#(s/exists? tx :island/id island-id)]
-       [#(nil? (s/->player-id tx user-id [:island/id island-id]))]])
+       [#(nil? (s/->actor-id tx user-id [:island/id island-id]))]])
     :effect
     (fn [{:keys [tx user-id island-id]}]
-      (let [player-id (uuid/random)]
+      (let [actor-id (uuid/random)]
         (db/transact! tx
           (concat
             [{:db/id -1
-              :player/id player-id
-              :player/money-balance 0}
+              :actor/id actor-id
+              :actor/type :actor.type/oligarch
+              :actor/money-balance 0}
              [:db/add [:island/id island-id]
-              :island/players -1]
+              :island/actors -1]
              [:db/add [:user/id user-id]
-              :user/players -1]]
+              :user/actors -1]]
             (events/event-txs tx island-id
-                              {:event/type :event.type/player-joined
-                               :event/render [[::render/player {:player-id player-id}]
+                              {:event/type :event.type/actor-joined
+                               :event/render [[::render/actor {:actor-id actor-id}]
                                               " joined the island"]})))))}
 
    {:id :command/buy-lot!
@@ -63,13 +66,13 @@
     (fn [{:keys [tx user-id lot-id]}]
       [[#(s/exists? tx :user/id user-id)]
        [#(s/exists? tx :lot/id lot-id)]
-       [#(s/->player-id tx user-id [:lot/id lot-id])] ;; is player on this island
+       [#(s/->actor-id tx user-id [:lot/id lot-id])] ;; is actor on this island
        [#(not (s/owns? tx user-id [:lot/id lot-id]))]]
       ;; TODO check if can afford - :fn/withdraw will throw, so not urgent
       )
     :effect
     (fn [{:keys [tx user-id lot-id]}]
-      (let [player-id (s/->player-id tx user-id [:lot/id lot-id])
+      (let [actor-id (s/->actor-id tx user-id [:lot/id lot-id])
             lot (s/by-id tx [:lot/id lot-id]
                          [:lot/x
                           :lot/y
@@ -77,53 +80,49 @@
                           {:lot/deed
                            [:deed/id
                             :deed/rate
-                            {:player/_deeds [:player/id]}]}])
+                            {:actor/_deeds [:actor/id]}]}])
             current-epoch (s/qget tx [:lot/id lot-id]
                                   [:island/_lots :island/epoch])
             island-id (s/qget tx [:lot/id lot-id]
                               [:island/_lots :island/id])
             deed (:lot/deed lot)
+            ;; datascript returns reverse component refs as a vector
+            previous-owner-id (:actor/id (first (:actor/_deeds deed)))
             purchase-event-txs
             (events/event-txs tx island-id
                               {:event/type :event.type/lot-purchased
                                ;; into, not concat: the stored value must be a vector
-                               :event/render (cond-> [[::render/player {:player-id player-id}]
+                               :event/render (cond-> [[::render/actor {:actor-id actor-id}]
                                                       " bought "
                                                       [::render/lot {:lot-id lot-id
                                                                      :lot-x (:lot/x lot)
                                                                      :lot-y (:lot/y lot)}]]
                                                deed
                                                (into [" from "
-                                                      [::render/player
-                                                       {:player-id (:player/id (:player/_deeds deed))}]]))})]
+                                                      [::render/actor
+                                                       {:actor-id previous-owner-id}]]))})]
         (if deed
           (let [refund-amount (or (:blueprint/price (blueprints/blueprints (:improvement/type (:lot/improvement lot))))
                                   0)]
             (db/transact! tx
               (concat
                 [;; refund previous owner
-                 [:fn/deposit (:player/id (:player/_deeds deed)) refund-amount]
+                 [:fn/deposit previous-owner-id refund-amount]
                  ;; remove previous deed
                  [:db/retractEntity [:deed/id (:deed/id deed)]]
                  ;; charge new owner
-                 [:fn/withdraw player-id refund-amount]
-                 ;; create new deed
-                 {:db/id -1
-                  :deed/id (uuid/random)
-                  :deed/rate (inc (:deed/rate deed))
-                  :deed/rate-changed-at current-epoch}
-                 [:db/add [:lot/id lot-id] :lot/deed -1]
-                 [:db/add [:player/id player-id] :player/deeds -1]]
+                 [:fn/withdraw actor-id refund-amount]]
+                (actions/deed-txs {:actor-id actor-id
+                                   :lot-id lot-id
+                                   :rate (inc (:deed/rate deed))
+                                   :epoch current-epoch})
                 purchase-event-txs)))
           (db/transact! tx
             (concat
-              [;; create new deed
-               {:db/id -1
-                :deed/id (uuid/random)
-                :deed/rate 0
-                :deed/rate-changed-at current-epoch}
-               [:db/add [:lot/id lot-id] :lot/deed -1]
-               [:db/add [:player/id player-id] :player/deeds -1]]
+              (actions/deed-txs {:actor-id actor-id
+                                 :lot-id lot-id
+                                 :rate 0
+                                 :epoch current-epoch})
               purchase-event-txs)))))}
 
    {:id :command/change-rate!
@@ -195,34 +194,27 @@
       [[#(s/exists? tx :user/id user-id)]
        [#(s/exists? tx :lot/id lot-id)]
        [#(contains? blueprints/blueprints improvement-type)]
+       [#(:blueprint/user-buildable? (blueprints/blueprints improvement-type))]
        [#(s/owns? tx user-id [:lot/id lot-id])]
        [#(nil? (:lot/improvement (s/by-id tx [:lot/id lot-id] [:lot/improvement])))]
-       [#(s/can-afford? tx (s/->player-id tx user-id [:lot/id lot-id])
+       [#(s/can-afford? tx (s/->actor-id tx user-id [:lot/id lot-id])
                         (:blueprint/price (blueprints/blueprints improvement-type)))]])
     :effect
     (fn [{:keys [tx user-id lot-id improvement-type]}]
       (let [blueprint (blueprints/blueprints improvement-type)
             amount (:blueprint/price blueprint)
             island-id (s/qget tx [:lot/id lot-id] [:island/_lots :island/id])
-            player-id (s/->player-id tx user-id [:lot/id lot-id])
+            actor-id (s/->actor-id tx user-id [:lot/id lot-id])
             lot (s/by-id tx [:lot/id lot-id] [:lot/x :lot/y])]
         (db/transact! tx
           (concat
-            [{:lot/id lot-id
-              :lot/improvement
-              {:improvement/id (uuid/random)
-               :improvement/type improvement-type
-               ;; offers with vars start without an amount, ie. inactive
-               :improvement/offers
-               (->> (:blueprint/offerables blueprint)
-                    (mapv (fn [offerable]
-                            {:offer/id (uuid/random)
-                             :offer/type (:offerable/id offerable)})))}}
-             [:fn/transfer-to-government island-id amount]
-             [:fn/withdraw player-id amount]]
+            [(actions/improvement-tx {:lot-id lot-id
+                                      :improvement-type improvement-type})
+             [:fn/transfer-to-state island-id amount]
+             [:fn/withdraw actor-id amount]]
             (events/event-txs tx island-id
                               {:event/type :event.type/built
-                               :event/render [[::render/player {:player-id player-id}]
+                               :event/render [[::render/actor {:actor-id actor-id}]
                                               " built "
                                               [::render/improvement {:improvement-type improvement-type}]
                                               " on " [::render/lot {:lot-id lot-id
@@ -251,8 +243,8 @@
         (db/transact! tx
           (concat
             [[:db/retractEntity [:improvement/id improvement-id]]
-             [:fn/transfer-to-government island-id (- amount)]
-             [:fn/deposit (s/->player-id tx user-id [:improvement/id improvement-id])
+             [:fn/transfer-to-state island-id (- amount)]
+             [:fn/deposit (s/->actor-id tx user-id [:improvement/id improvement-id])
               amount]]
             (events/event-txs tx island-id
                               {:event/type :event.type/demolished
@@ -299,32 +291,32 @@
 
    {:id :command/borrow-loan!
     :params {:user-id :user/id
-             :player-id :player/id}
+             :actor-id :actor/id}
     :conditions
-    (fn [{:keys [tx user-id player-id]}]
+    (fn [{:keys [tx user-id actor-id]}]
       [[#(s/exists? tx :user/id user-id)]
-       [#(s/exists? tx :player/id player-id)]
-       [#(s/owns? tx user-id [:player/id player-id])]])
+       [#(s/exists? tx :actor/id actor-id)]
+       [#(s/owns? tx user-id [:actor/id actor-id])]])
     :effect
-    (fn [{:keys [tx player-id]}]
-      (let [loan-count (->> (s/by-id tx [:player/id player-id]
-                                     [:player/loans])
-                            :player/loans
+    (fn [{:keys [tx actor-id]}]
+      (let [loan-count (->> (s/by-id tx [:actor/id actor-id]
+                                     [:actor/loans])
+                            :actor/loans
                             count)
             loan (debt/next-potential-loan loan-count)
-            island-id (s/qget tx [:player/id player-id]
-                              [:island/_players :island/id])]
+            island-id (s/qget tx [:actor/id actor-id]
+                              [:island/_actors :island/id])]
         (db/transact! tx
           (concat
-            [[:fn/deposit player-id (:loan/amount loan)]
-             {:player/id player-id
-              :player/loans
+            [[:fn/deposit actor-id (:loan/amount loan)]
+             {:actor/id actor-id
+              :actor/loans
               [(assoc loan
                  :loan/id (uuid/random))]}]
             (events/event-txs tx island-id
                               {:event/type :event.type/loan-borrowed
                                :event/visibility :visibility/limited
-                               :event/visibility-player-ids #{player-id}
+                               :event/visibility-actor-ids #{actor-id}
                                :event/render ["You borrowed " [::render/money {:amount (:loan/amount loan)}]
                                               " from the bank"]})))))}
 
@@ -356,29 +348,30 @@
       [[#(s/exists? tx :user/id user-id)]
        [#(s/exists? tx :loan/id loan-id)]
        [#(s/owns? tx user-id [:loan/id loan-id])]
-       [#(s/can-afford? tx (s/->player-id tx user-id [:loan/id loan-id])
+       [#(s/can-afford? tx (s/->actor-id tx user-id [:loan/id loan-id])
                         amount)]])
     :effect
     (fn [{:keys [tx loan-id amount]}]
       (let [loan (s/by-id tx [:loan/id loan-id] [:loan/amount
-                                              {:player/_loans [:player/id]}])
-            player-id (:player/id (:player/_loans loan))]
+                                              {:actor/_loans [:actor/id]}])
+            ;; datascript returns reverse component refs as a vector
+            actor-id (:actor/id (first (:actor/_loans loan)))]
         (if (<= (:loan/amount loan) amount)
           (let [island-id (s/qget tx [:loan/id loan-id]
-                                  [:player/_loans :island/_players :island/id])]
+                                  [:actor/_loans :island/_actors :island/id])]
             (db/transact! tx
               (concat
                 [[:db/retractEntity [:loan/id loan-id]]
-                 [:fn/withdraw player-id (:loan/amount loan)]]
+                 [:fn/withdraw actor-id (:loan/amount loan)]]
                 (events/event-txs tx island-id
                                   {:event/type :event.type/loan-paid-off
                                    :event/visibility :visibility/limited
-                                   :event/visibility-player-ids #{player-id}
+                                   :event/visibility-actor-ids #{actor-id}
                                    :event/render ["You paid off a loan"]}))))
           (db/transact! tx
             [[:db/add [:loan/id loan-id]
               :loan/amount (- (:loan/amount loan) amount)]
-             [:fn/withdraw player-id amount]]))))}]
+             [:fn/withdraw actor-id amount]]))))}]
 
   (map (fn [event]
          (assoc-in event [:params :tx] :any)))))

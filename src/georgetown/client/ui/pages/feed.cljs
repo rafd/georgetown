@@ -16,7 +16,7 @@
 
 (defn feed-view []
   (let [events (->> (concat (:island/events @state/island)
-                            (:player/events @state/player))
+                            (:actor/events @state/actor))
                     (sort-by (juxt :event/epoch
                                    (fn [event]
                                      (str (:event/id event)))))

@@ -46,19 +46,19 @@
    content])
 
 (defn cashflow-lines []
-  (let [player-id (:player/id @state/player)
+  (let [actor-id (:actor/id @state/actor)
         improvement-id->offers (cashflow/improvement-id->offers)
         lot-lines (for [lot (->> @state/island
                                  :island/lots)
                         :let [deed (:lot/deed lot)]
-                        :when (= (:player/id (:player/_deeds deed))
-                                 player-id)]
+                        :when (= (:actor/id (:actor/_deeds deed))
+                                 actor-id)]
                     (merge {:type ::lot
                             :id (:lot/id lot)
                             :label (str (:lot/x lot) "," (:lot/y lot))}
                            (cashflow/lot-cashflow-line lot improvement-id->offers)))
-        debt-lines (->> @state/player
-                        :player/loans
+        debt-lines (->> @state/actor
+                        :actor/loans
                         (map (fn [loan]
                                {:type ::loan
                                 :id (:loan/id loan)

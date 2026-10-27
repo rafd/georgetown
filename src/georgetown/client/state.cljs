@@ -33,27 +33,27 @@
 
 (defonce island (r/atom nil))
 
-(defonce player (r/atom nil))
+(defonce actor (r/atom nil))
 
 (defonce private-stats-history (r/atom '()))
 (defonce public-stats-history (r/atom '()))
 (defonce offer-utilization-history (r/atom '()))
 
 (defonce money-balance
-  (r/reaction (:player/money-balance @player)))
+  (r/reaction (:actor/money-balance @actor)))
 
 (defonce stocks
   (r/reaction
-    (->> (:player/stocks @player)
+    (->> (:actor/stocks @actor)
          (filter (fn [stock]
                    (pos? (:stock/amount stock))))
          (sort-by :stock/resource))))
 
 (defonce improvements
   (r/reaction
-    (->> @player
+    (->> @actor
          (x/select
-           [:player/deeds
+           [:actor/deeds
             x/ALL
             :lot/_deed
             x/ALL
@@ -74,14 +74,14 @@
            (map (fn [x]
                   (get {:ALL x/ALL} x x))))
       (case source
-        :PRIVATE @player
+        :PRIVATE @actor
         :PUBLIC @island))))
 
 (defn set-island-id! [id]
   (when (not= id @island-id)
     (reset! island-id id)
     (reset! island nil)
-    (reset! player nil)
+    (reset! actor nil)
     (reset! public-stats-history '())
     (reset! private-stats-history '())
     (reset! offer-utilization-history '())))
@@ -98,7 +98,7 @@
                                (js/setTimeout get-island-state 10000))
                    :on-success (fn [client-state]
                                  (reset! user (:client-state/user client-state))
-                                 (reset! player (:client-state/player client-state))
+                                 (reset! actor (:client-state/actor client-state))
                                  (reset! island (:client-state/island client-state))
                                  ;; non-tick db changes also push state; only record newly ticked stats
                                  (let [public-stats (:island/public-stats (:client-state/island client-state))]
@@ -110,7 +110,7 @@
                                               (take 60 (conj prev public-stats))))
                                      (swap! private-stats-history
                                             (fn [prev]
-                                              (take 360 (conj prev (:player/private-stats (:client-state/player client-state))))))
+                                              (take 360 (conj prev (:actor/private-stats (:client-state/actor client-state))))))
                                      (swap! offer-utilization-history
                                             (fn [prev]
                                               (take (* 7 time/ticks-per-day)

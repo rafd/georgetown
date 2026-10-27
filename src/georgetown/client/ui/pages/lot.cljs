@@ -7,6 +7,7 @@
     [georgetown.client.ui.cashflow :as cashflow]
     [georgetown.client.ui.common :as ui]
     [georgetown.client.ui.dataviz :as dataviz]
+    [georgetown.client.ui.events :as events]
     [georgetown.client.ui.map :as map]
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.time :as time]
@@ -21,8 +22,8 @@
 (def direction-labels
   {:effect.direction/from-citizen "citizen−"
    :effect.direction/to-citizen "citizen+"
-   :effect.direction/from-player "you−"
-   :effect.direction/to-player "you+"
+   :effect.direction/from-actor "you−"
+   :effect.direction/to-actor "you+"
    :effect.direction/from-self "stock−"
    :effect.direction/to-self "stock+"})
 
@@ -74,7 +75,7 @@
     [:div {:tw "border-1 p-1"}
      [ui/label-with-info
       "Land Tax Rate"
-      "Self assessed land tax rate, paid per day. Another player may acquire your lot by paying a higher rate. Rate can only be decreased after 1 year."]
+      "Self assessed land tax rate, paid per day. Another actor may acquire your lot by paying a higher rate. Rate can only be decreased after 1 year."]
      [:div {:tw "flex items-center gap-1 bg-gray-200 rounded p-2"}
       [:input {:type "number"
                :tw "border p-1 bg-yellow-100 rounded text-right max-w-5em"
@@ -97,7 +98,7 @@
 (defn deed-actions-view
   [{:keys [deed has-improvement?]}]
   (r/with-let [now (state/subscribe [:PUBLIC :island/epoch])
-               changed-at (state/subscribe [:PRIVATE :player/deeds
+               changed-at (state/subscribe [:PRIVATE :actor/deeds
                                             :ALL
                                             (fn [{:deed/keys [id]}]
                                               (= id (:deed/id deed)))
@@ -149,6 +150,7 @@
   [:div {:tw "flex flex-wrap gap-1 items-start"}
    (for [blueprint (->> blueprints/blueprints
                         vals
+                        (filter :blueprint/user-buildable?)
                         (sort-by :blueprint/label))]
      ^{:key (:blueprint/id blueprint)}
      [build-option-view {:lot lot
@@ -185,12 +187,12 @@
       (let [deed (:lot/deed lot)
             improvement (:lot/improvement lot)
             logged-in? @state/user
-            player? @state/player
+            actor? @state/actor
             owner? (and
                      logged-in?
-                     player?
-                     (= (:player/id (:player/_deeds deed))
-                        (:player/id @state/player)))]
+                     actor?
+                     (= (:actor/id (:actor/_deeds deed))
+                        (:actor/id @state/actor)))]
         ^{:key lot-id}
         [:div
          [:div "Lot " (:lot/x lot) "," (:lot/y lot)
@@ -206,8 +208,8 @@
           (if deed
             [:div {:tw "bg-#c4ad97 text-#592510"}
              [:div.owner
-              "Owned by:"
-              (:user/id (:user/_players (:player/_deeds deed)))]
+              "Owned by: "
+              [events/actor-view {:actor-id (:actor/id (:actor/_deeds deed))}]]
              [:div.rate
               "Rate:" (:deed/rate deed)]]
             [:div "Unowned"])
@@ -216,7 +218,7 @@
              owner?
              [deed-actions-view {:deed deed
                                  :has-improvement? (boolean improvement)}]
-             player?
+             actor?
              [:div {:tw "border-1 p-1"}
               [ui/button {:on-click
                           (fn []

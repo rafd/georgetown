@@ -12,25 +12,29 @@
 (defn register-functions!
   [db]
   (dat/register-fn! db :fn/withdraw
-    (fn [db player-id amount]
-      (if-let [player (datascript/entity db [:player/id player-id])]
-        (if (<= amount (:player/money-balance player))
-          [[:db/add (:db/id player) :player/money-balance
-            (- (:player/money-balance player) amount)]]
+    (fn [db actor-id amount]
+      (if-let [actor (datascript/entity db [:actor/id actor-id])]
+        (if (<= amount (:actor/money-balance actor))
+          [[:db/add (:db/id actor) :actor/money-balance
+            (- (:actor/money-balance actor) amount)]]
           (throw (ex-info "Insuffient funds" {})))
-        (throw (ex-info (str "No player with id " player-id) {})))))
+        (throw (ex-info (str "No actor with id " actor-id) {})))))
   (dat/register-fn! db :fn/deposit
-    (fn [db player-id amount]
-      (if-let [player (datascript/entity db [:player/id player-id])]
-        [[:db/add (:db/id player) :player/money-balance
-          (+ (:player/money-balance player) amount)]]
-        (throw (ex-info (str "No player with id " player-id) {})))))
-  (dat/register-fn! db :fn/transfer-to-government
+    (fn [db actor-id amount]
+      (if-let [actor (datascript/entity db [:actor/id actor-id])]
+        [[:db/add (:db/id actor) :actor/money-balance
+          (+ (:actor/money-balance actor) amount)]]
+        (throw (ex-info (str "No actor with id " actor-id) {})))))
+  (dat/register-fn! db :fn/transfer-to-state
     (fn [db island-id amount]
-      (if-let [island (datascript/entity db [:island/id island-id])]
-        [[:db/add (:db/id island) :island/government-money-balance
-          (+ (:island/government-money-balance island) amount)]]
-        (throw (ex-info (str "No island with id " island-id) {}))))))
+      (if-let [state-actor (some->> (datascript/entity db [:island/id island-id])
+                                    :island/actors
+                                    (filter (fn [actor]
+                                              (= :actor.type/state (:actor/type actor))))
+                                    first)]
+        [[:db/add (:db/id state-actor) :actor/money-balance
+          (+ (:actor/money-balance state-actor) amount)]]
+        (throw (ex-info (str "No state actor on island " island-id) {}))))))
 
 (defn create-island! [db]
   (db-api/transact! db
@@ -129,44 +133,44 @@
           [?user :user/id ?user-id]]
         email))
 
-(defn ->player-id
+(defn ->actor-id
   [db user-id [id-attr id]]
   (case id-attr
     :loan/id
-    (db-api/q db '[:find ?player-id .
+    (db-api/q db '[:find ?actor-id .
             :in $ ?user-id ?loan-id
             :where
             [?user :user/id ?user-id]
             [?loan :loan/id ?loan-id]
-            [?player :player/loans ?loan]
-            [?player :player/id ?player-id]]
+            [?actor :actor/loans ?loan]
+            [?actor :actor/id ?actor-id]]
           user-id
           id)
     :island/id
-    (db-api/q db '[:find ?player-id .
+    (db-api/q db '[:find ?actor-id .
             :in $ ?user-id ?island-id
             :where
             [?user :user/id ?user-id]
             [?island :island/id ?island-id]
-            [?user :user/players ?player]
-            [?island :island/players ?player]
-            [?player :player/id ?player-id]]
+            [?user :user/actors ?actor]
+            [?island :island/actors ?actor]
+            [?actor :actor/id ?actor-id]]
           user-id
           id)
     :lot/id
-    (db-api/q db '[:find ?player-id .
+    (db-api/q db '[:find ?actor-id .
             :in $ ?user-id ?lot-id
             :where
             [?lot :lot/id ?lot-id]
             [?user :user/id ?user-id]
             [?island :island/lots ?lot]
-            [?user :user/players ?player]
-            [?island :island/players ?player]
-            [?player :player/id ?player-id]]
+            [?user :user/actors ?actor]
+            [?island :island/actors ?actor]
+            [?actor :actor/id ?actor-id]]
           user-id
           id)
     :improvement/id
-    (db-api/q db '[:find ?player-id .
+    (db-api/q db '[:find ?actor-id .
             :in $ ?user-id ?improvement-id
             :where
             [?improvement :improvement/id ?improvement-id]
@@ -174,21 +178,21 @@
             [?lot :lot/id ?lot-id]
             [?user :user/id ?user-id]
             [?island :island/lots ?lot]
-            [?user :user/players ?player]
-            [?island :island/players ?player]
-            [?player :player/id ?player-id]]
+            [?user :user/actors ?actor]
+            [?island :island/actors ?actor]
+            [?actor :actor/id ?actor-id]]
           user-id
           id)))
 
 (defn can-afford?
-  [db player-id amount]
+  [db actor-id amount]
   (<= amount
       (db-api/q db '[:find ?balance .
-              :in $ ?player-id
+              :in $ ?actor-id
               :where
-              [?player :player/id ?player-id]
-              [?player :player/money-balance ?balance]]
-            player-id)))
+              [?actor :actor/id ?actor-id]
+              [?actor :actor/money-balance ?balance]]
+            actor-id)))
 
 (defn owns?
   ;; TODO rename to related-to?
@@ -200,18 +204,18 @@
               :in $ ?user-id ?deed-id
               :where
               [?deed :deed/id ?deed-id]
-              [?player :player/deeds ?deed]
-              [?user :user/players ?player]
+              [?actor :actor/deeds ?deed]
+              [?user :user/actors ?actor]
               [?user :user/id ?user-id]]
             user-id
             id)
 
-      :player/id
-      (db-api/q db '[:find ?player .
-              :in $ ?user-id ?player-id
+      :actor/id
+      (db-api/q db '[:find ?actor .
+              :in $ ?user-id ?actor-id
               :where
-              [?player :player/id ?player-id]
-              [?user :user/players ?player]
+              [?actor :actor/id ?actor-id]
+              [?user :user/actors ?actor]
               [?user :user/id ?user-id]]
             user-id
             id)
@@ -220,8 +224,8 @@
               :in $ ?user-id ?loan-id
               :where
               [?loan :loan/id ?loan-id]
-              [?player :player/loans ?loan]
-              [?user :user/players ?player]
+              [?actor :actor/loans ?loan]
+              [?user :user/actors ?actor]
               [?user :user/id ?user-id]]
             user-id
             id)
@@ -231,8 +235,8 @@
               :where
               [?lot :lot/id ?lot-id]
               [?lot :lot/deed ?deed]
-              [?player :player/deeds ?deed]
-              [?user :user/players ?player]
+              [?actor :actor/deeds ?deed]
+              [?user :user/actors ?actor]
               [?user :user/id ?user-id]]
             user-id
             id)
@@ -243,8 +247,8 @@
               [?improvement :improvement/id ?improvement-id]
               [?lot :lot/improvement ?improvement]
               [?lot :lot/deed ?deed]
-              [?player :player/deeds ?deed]
-              [?user :user/players ?player]
+              [?actor :actor/deeds ?deed]
+              [?user :user/actors ?actor]
               [?user :user/id ?user-id]]
             user-id
             id))))

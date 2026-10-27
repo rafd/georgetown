@@ -66,8 +66,8 @@
    [:blueprint/label :string]
    [:blueprint/icon :string]
    [:blueprint/description :string]
-   [:blueprint/player-buildable? :boolean]
-   [:blueprint/price PosInt]
+   [:blueprint/user-buildable? :boolean]
+   [:blueprint/price NonNegInt]
    [:blueprint/stocks {:optional true}
     [:vector
      [:map {:closed true}
@@ -113,8 +113,8 @@
           [:enum
            :effect.direction/from-citizen
            :effect.direction/to-citizen
-           :effect.direction/from-player
-           :effect.direction/to-player
+           :effect.direction/from-actor
+           :effect.direction/to-actor
            :effect.direction/from-self
            :effect.direction/to-self]
           [:or Resource CitizenAttribute]

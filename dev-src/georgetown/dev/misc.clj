@@ -3,14 +3,14 @@
     [georgetown.server.db :as db]))
 
 ;; grant all residencies some money
-#_(doseq [r-id (db/q (db/db) '[:find [?player ...]
+#_(doseq [r-id (db/q (db/db) '[:find [?actor ...]
                        :where
-                       [?player :player/id _]])]
-    (db/transact! (db/db) [[:db/add r-id :player/money-balance 1000]]))
+                       [?actor :actor/id _]])]
+    (db/transact! (db/db) [[:db/add r-id :actor/money-balance 1000]]))
 
-#_(db/q (db/db) '[:find [(pull ?player [*]) ...]
+#_(db/q (db/db) '[:find [(pull ?actor [*]) ...]
         :where
-        [?player :player/id _]])
+        [?actor :actor/id _]])
 
 (defn clear-orphaned-improvements! []
   (->> (db/q (db/db) '[:find [?improvement ...]
@@ -25,16 +25,16 @@
   (->> (db/q '[:find [?island ...]
                :where
                [?island :island/id _]
-               [(missing? $ ?island :island/players)]])
+               [(missing? $ ?island :island/actors)]])
        (map (fn [e-id]
               [:db/retractEntity e-id]))
        (db/transact!)))
 
-(defn remove-bankrupt-players! []
+(defn remove-bankrupt-actors! []
   (->> (db/q (db/db) '[:find [?e ...]
                :where
-               [?e :player/id _]
-               [?e :player/money-balance ?balance]
+               [?e :actor/id _]
+               [?e :actor/money-balance ?balance]
                [(neg? ?balance)]])
        (map (fn [e-id]
               [:db/retractEntity e-id]))

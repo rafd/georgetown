@@ -62,7 +62,7 @@
           [ui/resource-amount (:island/joy island) 0 :resource/joy]]
          [:div.population {:tw "bg-white px-1"}
           [ui/resource-amount (:sim.out/population (:island/public-stats island)) 0 :resource/citizen]]
-         (if @state/player
+         (if @state/actor
            [:div {:tw "flex gap-1"}
             (doall
               (for [stock @state/stocks]
@@ -120,11 +120,11 @@
                        {:tw "h-full block relative"
                         :style {:border-width "2px"
                                 :border-style "solid"
-                                :border-color (->color (:user/id (:user/_players (:player/_deeds deed))))}}
+                                :border-color (->color (:actor/id (:actor/_deeds deed)))}}
                        [:div.rate
                         {:tw "absolute top-0 left-0 py-0.5 px-1 text-white tabular-nums"
                          :style {:font-size "0.5em"
-                                 :background-color (->color (:user/id (:user/_players (:player/_deeds deed))))}}
+                                 :background-color (->color (:actor/id (:actor/_deeds deed)))}}
                         (:deed/rate deed)]
                        (when improvement
                          [:div.improvement

@@ -7,7 +7,7 @@
     [georgetown.sim.world :as world]))
 
 (defn food-sale-tenders
-  "Sequential per player, so combined offers cannot sell more food than the player holds."
+  "Sequential per actor, so combined offers cannot sell more food than the actor holds."
   [world]
   (->> (:world/offers world)
        (filter (fn [offer]
@@ -27,14 +27,14 @@
                          {:remaining-food (- remaining-food quantity)
                           :tenders (conj tenders
                                          {:tender/offer-id (:offer/id offer)
-                                          :tender/player-id owner-id
+                                          :tender/actor-id owner-id
                                           :tender/improvement-id (:offer/improvement-id offer)
                                           :tender/unit-price (:offer/amount offer)
                                           :tender/capacity capacity
                                           :tender/labour-per-unit labour-needed
                                           :tender/supply [:resource/food quantity]
                                           :tender/demand [:resource/money (* quantity (:offer/amount offer))]})}))
-                     {:remaining-food (world/player-stock-amount world owner-id :resource/food)
+                     {:remaining-food (world/actor-stock-amount world owner-id :resource/food)
                       :tenders []}
                      owner-offers))))))
 
@@ -44,13 +44,15 @@
        (filter blueprints/shelter-offer?)
        (map (fn [offer]
               (let [capacity (or (:offerable/capacity (blueprints/offerables (:offer/type offer)))
-                                 0)]
+                                 0)
+                    ;; var-less shelter (homesteads) is free
+                    rent (or (:offer/amount offer) 0)]
                 {:tender/offer-id (:offer/id offer)
-                 :tender/player-id (:offer/owner-id offer)
+                 :tender/actor-id (:offer/owner-id offer)
                  :tender/improvement-id (:offer/improvement-id offer)
-                 :tender/unit-price (:offer/amount offer)
+                 :tender/unit-price rent
                  :tender/supply [:resource/shelter capacity]
-                 :tender/demand [:resource/money (* capacity (:offer/amount offer))]})))))
+                 :tender/demand [:resource/money (* capacity rent)]})))))
 
 (defn clear-market
   "Two passes: pass 1 sets the clearing price; citizens that cannot afford it
@@ -89,7 +91,7 @@
 
 (defn offer-utilization
   ;; the tender fill ratio is relative to the stock-limited quantity,
-  ;; so it reads as full when the player runs out of food or labour
+  ;; so it reads as full when the actor runs out of food or labour
   [fill-amount capacity]
   (double
     (if (= ##Inf capacity)
@@ -98,11 +100,28 @@
         0)
       (/ fill-amount capacity))))
 
+(defn eat-from-stocks
+  [world]
+  (let [self-fed-citizen-ids (->> (:world/citizens world)
+                                  (keep (fn [[citizen-id _citizen]]
+                                          (when (<= 1 (world/citizen-stock-amount world citizen-id :resource/food))
+                                            citizen-id)))
+                                  set)]
+    (-> (reduce (fn [memo citizen-id]
+                  (world/update-citizen-stock memo citizen-id :resource/food - 1))
+                world
+                self-fed-citizen-ids)
+        (assoc ::self-fed-citizen-ids self-fed-citizen-ids))))
+
 (defn run-food-market
   [world]
-  (let [tenders (food-sale-tenders world)
-        citizens (vals (:world/citizens world))
-        population (count citizens)
+  (let [world (eat-from-stocks world)
+        self-fed-citizen-ids (::self-fed-citizen-ids world)
+        tenders (food-sale-tenders world)
+        citizens (->> (vals (:world/citizens world))
+                      (remove (fn [citizen]
+                                (contains? self-fed-citizen-ids (:citizen/id citizen)))))
+        population (count (:world/citizens world))
         {:keys [clearing-price buyers demand-filled supply-consumed final-tenders available-supply]}
         (clear-market :resource/food citizens tenders)
         served-count (long demand-filled)
@@ -129,8 +148,8 @@
                     (let [fill-amount (or (:tender/fill-amount tender) 0)
                           revenue (* fill-amount (:tender/unit-price tender))]
                       (-> memo
-                          (world/update-player-money (:tender/player-id tender) revenue)
-                          (world/update-player-stock (:tender/player-id tender) :resource/food - fill-amount)
+                          (world/update-actor-money (:tender/actor-id tender) revenue)
+                          (world/update-actor-stock (:tender/actor-id tender) :resource/food - fill-amount)
                           (world/update-improvement-stock (:tender/improvement-id tender) :resource/labour -
                                                           (* fill-amount (:tender/labour-per-unit tender 0.0)))
                           (assoc-in [:world/utilizations (:tender/offer-id tender)]
@@ -139,6 +158,7 @@
                   final-tenders))
         (assoc :world/food-stats
                {:demand population
+                :self-fed-count (count self-fed-citizen-ids)
                 :affordable-demand (count buyers)
                 :available-supply available-supply
                 :supply demand-filled
@@ -149,16 +169,16 @@
         (assoc :world/hungry-citizen-ids (set unserved-citizens)))))
 
 (defn food-market
-  {:rule/description "Citizens buy food from player food-sale offers"
-   :rule/inputs #{:world/offers :world/citizens :world/players
+  {:rule/description "Citizens buy food from actor food-sale offers"
+   :rule/inputs #{:world/offers :world/citizens :world/actors
                   :world/improvements :world/utilizations}
-   :rule/outputs #{:world/citizens :world/players :world/improvements :world/utilizations
+   :rule/outputs #{:world/citizens :world/actors :world/improvements :world/utilizations
                    :world/food-stats :world/hungry-citizen-ids}}
   [world]
   (-> world
       run-food-market
       (select-keys [:world/citizens
-                    :world/players
+                    :world/actors
                     :world/improvements
                     :world/utilizations
                     :world/food-stats
