@@ -16,9 +16,10 @@
 
 (defn homesteading
   {:rule/description "At night, the homesteader builds free homesteads for unhoused citizens"
-   :rule/inputs #{:world/shift :world/unhoused-citizen-ids :world/free-lots :world/actors
-                  :world/offers :world/utilizations :world/epoch}
-   :rule/outputs #{:world/free-lots :world/actors :world/txs :world/events}}
+   :rule/inputs #{:world/shift :world/unhoused-citizen-ids :world/offers :world/utilizations
+                  :world/epoch}
+   :rule/mutates #{:world/free-lots :world/actors}
+   :rule/outputs #{:world/txs :world/events}}
   [{:world/keys [shift unhoused-citizen-ids free-lots] :as world}]
   (let [homesteader-id (first (world/actor-ids-of-type world :actor.type/homesteader))
         capacity (:offerable/capacity (blueprints/offerables :offer/homestead.shelter))

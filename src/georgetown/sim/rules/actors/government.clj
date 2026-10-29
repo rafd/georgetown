@@ -5,8 +5,9 @@
 
 (defn deed-taxes
   {:rule/description "Oligarchs pay taxes on their deeds"
-   :rule/inputs #{:world/deed-rates :world/actors}
-   :rule/outputs #{:world/actors :world/actor-tax-deltas}}
+   :rule/inputs #{:world/deed-rates}
+   :rule/mutates #{:world/actors}
+   :rule/outputs #{:world/actor-tax-deltas}}
   [{:world/keys [deed-rates] :as world}]
   (let [oligarchs (world/oligarchs world)
         actor-tax-deltas (->> deed-rates
@@ -24,8 +25,9 @@
 
 (defn citizens-dividend
   {:rule/description "Tax revenue and helicopter money go to citizens per capita"
-   :rule/inputs #{:world/actor-tax-deltas :world/citizens :world/actors}
-   :rule/outputs #{:world/citizens :world/actors :world/public-stats}}
+   :rule/inputs #{:world/actor-tax-deltas}
+   :rule/mutates #{:world/citizens :world/actors}
+   :rule/outputs #{:world/public-stats}}
   ;; taxes come in, a fraction of the state balance goes out
   ;; as a citizens dividend, plus helicopter money, to keep the money supply
   ;; proportional to population

@@ -1,72 +1,95 @@
-(ns georgetown.sim.engine)
+(ns georgetown.sim.engine
+  (:require
+    [clojure.set :as set]))
 
 ;; a rule is a var whose function carries rule metadata:
 ;; (defn demurrage
 ;;   {:rule/description "..."
-;;    :rule/inputs #{:world/actors ...}
-;;    :rule/outputs #{:world/actors ...}}
+;;    :rule/inputs #{:world/shift ...}
+;;    :rule/mutates #{:world/actors ...}
+;;    :rule/outputs #{:world/txs ...}}
 ;;   [inputs-map]
 ;;   outputs-map)
 ;; passed as #'demurrage (fn values lose defn metadata);
 ;;
-;; a map {:rule/id ... :rule/inputs ... :rule/outputs ... :rule/fn ...}
+;; inputs are only read,
+;; mutates are read and written (read-modify-write),
+;; outputs are only written;
+;; the three sets must be disjoint; missing sets default to #{}
+;;
+;; a map {:rule/id ... :rule/inputs ... :rule/mutates ... :rule/outputs ... :rule/fn ...}
 ;; is also accepted
 ;;
 ;; execution order derives from data dependencies (topological sort);
 ;;
-;; when two rules read-modify-write the same key,
+;; when two rules read the same key and at least one mutates it,
 ;; declaration order breaks the tie (such pairs are reported in the plan)
 ;;
-;; a key output by 2+ rules and input by none is an "accumulator":
+;; a key output by 2+ rules and read by none is an "accumulator":
 ;; contributions are merged in any order;
 ;; maps are deep-merged (eg. :world/public-stats),
 ;; other collections use `into` (eg. :world/txs)
 
+(def rule-set-keys
+  [:rule/inputs :rule/mutates :rule/outputs])
+
 (defn normalize-rule
   [rule]
-  (if (map? rule)
-    rule
-    (let [{rule-ns :ns
-           rule-name :name
-           :rule/keys [inputs outputs description]} (meta rule)]
-      (when (or (nil? inputs)
-                (nil? outputs))
-        (throw (ex-info "Rule is missing :rule/inputs or :rule/outputs metadata (pass a var, eg. #'my-rule)"
-                        {:rule rule
-                         :meta (meta rule)})))
-      {:rule/id (keyword (str rule-ns) (str rule-name))
-       :rule/description description
-       :rule/inputs inputs
-       :rule/outputs outputs
-       :rule/fn rule})))
+  (let [rule (if (map? rule)
+               rule
+               (let [{rule-ns :ns
+                      rule-name :name
+                      :rule/keys [inputs mutates outputs description]} (meta rule)]
+                 (when (and (nil? inputs)
+                            (nil? mutates)
+                            (nil? outputs))
+                   (throw (ex-info "Rule is missing :rule/inputs, :rule/mutates and :rule/outputs metadata (pass a var, eg. #'my-rule)"
+                                   {:rule rule
+                                    :meta (meta rule)})))
+                 {:rule/id (keyword (str rule-ns) (str rule-name))
+                  :rule/description description
+                  :rule/inputs inputs
+                  :rule/mutates mutates
+                  :rule/outputs outputs
+                  :rule/fn rule}))]
+    (reduce
+      (fn [rule set-key]
+        (update rule set-key (fnil set #{})))
+      rule
+      rule-set-keys)))
+
+(defn rule-reads
+  [{:rule/keys [inputs mutates]}]
+  (into inputs mutates))
+
+(defn rule-writes
+  [{:rule/keys [mutates outputs]}]
+  (into mutates outputs))
 
 (defn key-roles
   [rules]
   (reduce
     (fn [memo [rule-index rule]]
-      (let [{:rule/keys [inputs outputs]} rule]
-        (reduce
-          (fn [memo state-key]
-            (let [role (cond
-                         (and (contains? inputs state-key)
-                              (contains? outputs state-key))
-                         :read-modify-writers
-                         (contains? outputs state-key)
-                         :producers
-                         :else
-                         :readers)]
-              (update-in memo [state-key role] (fnil conj []) rule-index)))
-          memo
-          (into inputs outputs))))
+      (reduce
+        (fn [memo [set-key role]]
+          (reduce
+            (fn [memo state-key]
+              (update-in memo [state-key role] (fnil conj []) rule-index))
+            memo
+            (get rule set-key)))
+        memo
+        {:rule/inputs :readers
+         :rule/mutates :mutators
+         :rule/outputs :producers}))
     {}
     (map-indexed vector rules)))
 
 (defn accumulator-keys
   [roles]
   (->> roles
-       (keep (fn [[state-key {:keys [producers read-modify-writers readers]}]]
+       (keep (fn [[state-key {:keys [producers mutators readers]}]]
                (when (and (<= 2 (count producers))
-                          (empty? read-modify-writers)
+                          (empty? mutators)
                           (empty? readers))
                  state-key)))
        set))
@@ -77,24 +100,32 @@
     (when (not= (count rule-ids) (count (set rule-ids)))
       (throw (ex-info "Duplicate rule ids"
                       {:rule-ids rule-ids}))))
-  (doseq [[state-key {:keys [producers read-modify-writers readers]}] roles]
+  (doseq [{:rule/keys [id inputs mutates outputs]} rules]
+    (let [overlap (set/union (set/intersection inputs mutates)
+                             (set/intersection inputs outputs)
+                             (set/intersection mutates outputs))]
+      (when (seq overlap)
+        (throw (ex-info "Key is in more than one of :rule/inputs, :rule/mutates, :rule/outputs (use :rule/mutates for read-modify-write)"
+                        {:rule/id id
+                         :keys overlap})))))
+  (doseq [[state-key {:keys [producers mutators readers]}] roles]
     (when (and (<= 2 (count producers))
-               (or (seq read-modify-writers)
+               (or (seq mutators)
                    (seq readers)))
       (throw (ex-info "State key has multiple producers but is also read; accumulator keys must not be read"
                       {:state-key state-key
                        :producers producers
-                       :read-modify-writers read-modify-writers
+                       :mutators mutators
                        :readers readers})))))
 
 (defn key-edges
   "For one non-accumulator key: the sole producer (if any) runs first,
-   then read-modify-writers and readers serialize in declaration order
+   then mutators and readers serialize in declaration order
    (only reader-reader pairs stay unordered)."
-  [{:keys [producers read-modify-writers readers]}]
-  (let [writers (set (concat producers read-modify-writers))
+  [{:keys [producers mutators readers]}]
+  (let [writers (set (concat producers mutators))
         ordered (concat producers
-                        (sort (concat read-modify-writers readers)))]
+                        (sort (concat mutators readers)))]
     (for [[position-a rule-a] (map-indexed vector ordered)
           [position-b rule-b] (map-indexed vector ordered)
           :when (and (< position-a position-b)
@@ -109,9 +140,9 @@
   (->> roles
        (remove (fn [[state-key _]]
                  (contains? accumulators state-key)))
-       (mapcat (fn [[state-key {:keys [producers read-modify-writers readers]}]]
-                 (let [writers (set (concat producers read-modify-writers))
-                       ordered (sort (concat read-modify-writers readers))]
+       (mapcat (fn [[state-key {:keys [producers mutators readers]}]]
+                 (let [writers (set (concat producers mutators))
+                       ordered (sort (concat mutators readers))]
                    (for [[position-a rule-a] (map-indexed vector ordered)
                          [position-b rule-b] (map-indexed vector ordered)
                          :when (and (< position-a position-b)
@@ -186,8 +217,9 @@
     ((fnil into []) accumulated contribution)))
 
 (defn run-rule
-  [state accumulators {:rule/keys [id inputs outputs] :as rule}]
-  (let [result ((:rule/fn rule) (select-keys state inputs))]
+  [state accumulators {:rule/keys [id] :as rule}]
+  (let [outputs (rule-writes rule)
+        result ((:rule/fn rule) (select-keys state (rule-reads rule)))]
     (when (not= (set (keys result)) outputs)
       (throw (ex-info "Rule returned keys that do not match its declared outputs"
                       {:rule/id id
@@ -221,8 +253,8 @@
               (assoc :engine/state state-after)
               (update :engine/steps conj
                       {:rule/id (:rule/id rule)
-                       :engine/inputs (select-keys state-before (:rule/inputs rule))
-                       :engine/changed-keys (->> (:rule/outputs rule)
+                       :engine/inputs (select-keys state-before (rule-reads rule))
+                       :engine/changed-keys (->> (rule-writes rule)
                                                  (filter (fn [state-key]
                                                            (not= (get state-before state-key)
                                                                  (get state-after state-key))))

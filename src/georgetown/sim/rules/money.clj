@@ -6,8 +6,9 @@
 
 (defn loan-payments
   {:rule/description "Nightly, actors make payments on their loans"
-   :rule/inputs #{:world/shift :world/loans :world/actors}
-   :rule/outputs #{:world/txs :world/events :world/actors}}
+   :rule/inputs #{:world/shift :world/loans}
+   :rule/mutates #{:world/actors}
+   :rule/outputs #{:world/txs :world/events}}
   [{:world/keys [shift loans] :as world}]
   (let [payments (when (= :time-shift/night shift)
                    ;; loan payments are daily, so only charge on the night tick
@@ -57,9 +58,8 @@
 
 (defn demurrage
   {:rule/description "Oligarch cash gains or loses value to regulate the oligarch:citizen money split"
-   :rule/inputs #{:world/actors :world/citizens}
-   :rule/outputs #{:world/actors :world/citizens :world/actor-interest-deltas
-                   :world/public-stats}}
+   :rule/mutates #{:world/actors :world/citizens}
+   :rule/outputs #{:world/actor-interest-deltas :world/public-stats}}
   [{:world/keys [citizens] :as world}]
   (let [oligarchs (world/oligarchs world)
         population (count citizens)

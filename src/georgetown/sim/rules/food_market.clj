@@ -123,10 +123,9 @@
 
 (defn food-market
   {:rule/description "Citizens buy food from actor food-sale offers"
-   :rule/inputs #{:world/offers :world/citizens :world/actors
-                  :world/improvements :world/utilizations}
-   :rule/outputs #{:world/citizens :world/actors :world/improvements :world/utilizations
-                   :world/food-market-stats :world/public-stats}}
+   :rule/inputs #{:world/offers}
+   :rule/mutates #{:world/citizens :world/actors :world/improvements :world/utilizations}
+   :rule/outputs #{:world/food-market-stats :world/public-stats}}
   [world]
   (-> world
       run-food-market

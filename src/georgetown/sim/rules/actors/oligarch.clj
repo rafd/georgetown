@@ -59,8 +59,9 @@
 
 (defn oligarch-investment
   {:rule/description "At night, bot oligarchs borrow and build a house when rent covers the loan payment"
-   :rule/inputs #{:world/shift :world/shelter-market-stats :world/free-lots :world/actors :world/epoch}
-   :rule/outputs #{:world/free-lots :world/actors :world/txs :world/events}}
+   :rule/inputs #{:world/shift :world/shelter-market-stats :world/epoch}
+   :rule/mutates #{:world/free-lots :world/actors}
+   :rule/outputs #{:world/txs :world/events}}
   [{:world/keys [shift shelter-market-stats] :as world}]
   (let [clearing-price (:clearing-price shelter-market-stats)]
     (-> (if (and (= :time-shift/night shift)

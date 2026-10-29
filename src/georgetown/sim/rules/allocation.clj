@@ -114,11 +114,11 @@
 
 (defn allocation
   {:rule/description "Citizens are assigned to time offers (jobs, leisure and, at night, shelter) for the shift"
-   :rule/inputs #{:world/shift :world/offers :world/citizens :world/actors
-                  :world/improvements :world/utilizations
-                  :world/food-market-stats :world/shelter-market-stats :world/previous-public-stats}
-   :rule/outputs #{:world/citizens :world/actors :world/improvements :world/utilizations
-                   :world/public-stats :world/shelter-market-stats :world/unhoused-citizen-ids}}
+   :rule/inputs #{:world/shift :world/offers :world/food-market-stats
+                  :world/previous-public-stats}
+   :rule/mutates #{:world/citizens :world/actors :world/improvements :world/utilizations
+                   :world/shelter-market-stats}
+   :rule/outputs #{:world/public-stats :world/unhoused-citizen-ids}}
   [world]
   (let [night? (= :time-shift/night (:world/shift world))
         time-offers (shift-time-offers world)

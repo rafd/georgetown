@@ -29,8 +29,7 @@
 
 (defn citizen-maintenance
   {:rule/description "Citizens age, accumulate stress, and lose unused skills"
-   :rule/inputs #{:world/citizens}
-   :rule/outputs #{:world/citizens}}
+   :rule/mutates #{:world/citizens}}
   [{:world/keys [citizens]}]
   {:world/citizens (->> citizens
                         (map (fn [[citizen-id citizen]]
@@ -48,8 +47,8 @@
 
 (defn deaths
   {:rule/description "Citizens may die, by age and stress"
-   :rule/inputs #{:world/citizens}
-   :rule/outputs #{:world/citizens :world/public-stats :world/txs :world/events}}
+   :rule/mutates #{:world/citizens}
+   :rule/outputs #{:world/public-stats :world/txs :world/events}}
   [{:world/keys [citizens]}]
   (let [dead-citizen-ids (->> citizens
                               vals
@@ -79,8 +78,8 @@
 
 (defn emigration
   {:rule/description "Very stressed citizens may leave the island"
-   :rule/inputs #{:world/citizens}
-   :rule/outputs #{:world/citizens :world/public-stats :world/txs :world/events}}
+   :rule/mutates #{:world/citizens}
+   :rule/outputs #{:world/public-stats :world/txs :world/events}}
   [{:world/keys [citizens]}]
   (let [emigrant-citizen-ids (->> citizens
                                   vals
@@ -129,7 +128,6 @@
 
 (defn immigration
   {:rule/description "Occasionally, a citizen immigrates to the island"
-   :rule/inputs #{}
    :rule/outputs #{:world/new-citizens :world/events}}
   [_]
   (let [immigrants (if (< (rand) constants/citizen-immigration-chance)
@@ -146,8 +144,8 @@
 
 (defn eat-food
   {:rule/description "Citizens eat food from their stocks; those without go hungry"
-   :rule/inputs #{:world/citizens}
-   :rule/outputs #{:world/citizens :world/public-stats}}
+   :rule/mutates #{:world/citizens}
+   :rule/outputs #{:world/public-stats}}
   [world]
   (let [hungry-citizen-ids (->> (keys (:world/citizens world))
                                 (remove (fn [citizen-id]
