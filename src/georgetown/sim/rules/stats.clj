@@ -43,7 +43,9 @@
                                    (map (fn [[citizen-id citizen]]
                                           [citizen-id
                                            {:citizen-state/savings (:citizen/savings citizen)
-                                            :citizen-state/food (citizen-food citizen)}]))
+                                            :citizen-state/food (citizen-food citizen)
+                                            :citizen-state/physical-stress (:citizen/physical-stress citizen)
+                                            :citizen-state/mental-stress (:citizen/mental-stress citizen)}]))
                                    (into {}))
       :sim.out/joy joy}}))
 

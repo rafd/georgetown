@@ -169,6 +169,8 @@
          [ui/resource-icon :resource/citizen] " " (ui/citizen-display-name citizen)]
         [citizen-state-history-view citizen-id :citizen-state/savings "Money"]
         [citizen-state-history-view citizen-id :citizen-state/food "Food"]
+        [citizen-state-history-view citizen-id :citizen-state/physical-stress "Physical Stress"]
+        [citizen-state-history-view citizen-id :citizen-state/mental-stress "Mental Stress"]
         [activity-history-view citizen-id]
         [:div {:tw "flex gap-2"}
          [:div
