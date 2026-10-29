@@ -97,7 +97,7 @@
            :offerable/var []
            :offerable/effects
            [[:effect.direction/from-citizen :resource/time 1]
-            [:effect.direction/to-citizen :resource/food 4]
+            [:effect.direction/to-citizen :resource/food 2]
             [:effect.direction/to-citizen :citizen/physical-stress 0.05]
             [:effect.direction/to-citizen :citizen/mental-stress 0.01]]}]}
 

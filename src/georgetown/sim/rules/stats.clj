@@ -67,7 +67,7 @@
         :sim.out/job-seeker-count (:job-seeker-count allocation-stats)
         :sim.out/job-seekers-employed-count (:job-seekers-employed-count allocation-stats)
         :sim.out/job-openings (:job-openings allocation-stats)
-        :sim.out/hungry-count (:unserved-count food-stats)
+        :sim.out/hungry-count (count hungry-citizen-ids)
         :sim.out/unhoused-count (:unserved-count shelter-stats)
         :sim.out/citizen-states
         (let [citizen-activities (:citizen-activities allocation-stats)]

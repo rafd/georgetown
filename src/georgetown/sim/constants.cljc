@@ -14,6 +14,7 @@
 
 ;; cljs has no ratios, use division
 
+(def citizen-food-stock-target 8)
 (def hungry-stress-increase 0.05)
 (def unhoused-stress-increase 0.10)
 (def learn-rate 0.001)

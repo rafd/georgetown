@@ -1,9 +1,8 @@
 (ns georgetown.sim.rules.market
   (:require
     [georgetown.sim.blueprints :as blueprints]
-    [georgetown.sim.citizen :as citizen]
-    [georgetown.sim.constants :as constants]
     [georgetown.sim.market :as m]
+    [georgetown.sim.constants :as constants]
     [georgetown.sim.world :as world]))
 
 (defn food-sale-tenders
@@ -100,27 +99,13 @@
         0)
       (/ fill-amount capacity))))
 
-(defn eat-from-stocks
-  [world]
-  (let [self-fed-citizen-ids (->> (:world/citizens world)
-                                  (keep (fn [[citizen-id _citizen]]
-                                          (when (<= 1 (world/citizen-stock-amount world citizen-id :resource/food))
-                                            citizen-id)))
-                                  set)]
-    (-> (reduce (fn [memo citizen-id]
-                  (world/update-citizen-stock memo citizen-id :resource/food - 1))
-                world
-                self-fed-citizen-ids)
-        (assoc ::self-fed-citizen-ids self-fed-citizen-ids))))
-
 (defn run-food-market
   [world]
-  (let [world (eat-from-stocks world)
-        self-fed-citizen-ids (::self-fed-citizen-ids world)
-        tenders (food-sale-tenders world)
-        citizens (->> (vals (:world/citizens world))
-                      (remove (fn [citizen]
-                                (contains? self-fed-citizen-ids (:citizen/id citizen)))))
+  (let [tenders (food-sale-tenders world)
+        citizens (->> (:world/citizens world)
+                      vals
+                      (filter (fn [citizen]
+                                (<= (world/citizen-stock-amount world (:citizen/id citizen) :resource/food) constants/citizen-food-stock-target))))
         population (count (:world/citizens world))
         {:keys [clearing-price buyers demand-filled supply-consumed final-tenders available-supply]}
         (clear-market :resource/food citizens tenders)
@@ -128,21 +113,16 @@
         average-price (if (pos? served-count)
                         (/ supply-consumed demand-filled)
                         0.0)
-        served-citizens (take served-count (shuffle buyers))
-        unserved-citizens (remove (set (map :citizen/id served-citizens))
-                              (map :citizen/id citizens))]
+        served-citizens (take served-count (shuffle buyers))]
     (-> world
         ;; buyers pay the average unit price, so money exactly matches supplier receipts
         (as-> world*
           (reduce (fn [memo citizen]
-                    (world/update-citizen-savings memo (:citizen/id citizen) (- average-price)))
+                    (-> memo
+                        (world/update-citizen-savings (:citizen/id citizen) (- average-price))
+                        (world/update-citizen-stock (:citizen/id citizen) :resource/food + 1)))
                   world*
                   served-citizens))
-        (as-> world*
-          (reduce (fn [memo citizen-id]
-                    (update-in memo [:world/citizens citizen-id] citizen/stress-citizen constants/hungry-stress-increase))
-                  world*
-                  unserved-citizens))
         (as-> world*
           (reduce (fn [memo tender]
                     (let [fill-amount (or (:tender/fill-amount tender) 0)
@@ -158,22 +138,20 @@
                   final-tenders))
         (assoc :world/food-stats
                {:demand population
-                :self-fed-count (count self-fed-citizen-ids)
                 :affordable-demand (count buyers)
                 :available-supply available-supply
                 :supply demand-filled
                 :clearing-price clearing-price
                 :average-price average-price
                 :cost supply-consumed
-                :unserved-count (count unserved-citizens)})
-        (assoc :world/hungry-citizen-ids (set unserved-citizens)))))
+                :unserved-count (- (count citizens) served-count)}))))
 
 (defn food-market
   {:rule/description "Citizens buy food from actor food-sale offers"
    :rule/inputs #{:world/offers :world/citizens :world/actors
                   :world/improvements :world/utilizations}
    :rule/outputs #{:world/citizens :world/actors :world/improvements :world/utilizations
-                   :world/food-stats :world/hungry-citizen-ids}}
+                   :world/food-stats}}
   [world]
   (-> world
       run-food-market
@@ -181,8 +159,7 @@
                     :world/actors
                     :world/improvements
                     :world/utilizations
-                    :world/food-stats
-                    :world/hungry-citizen-ids])))
+                    :world/food-stats])))
 
 (defn shelter-market
   {:rule/description "At night, housing offers set the shelter clearing price; allocation decides who rents"

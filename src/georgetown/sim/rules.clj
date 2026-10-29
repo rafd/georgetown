@@ -15,6 +15,7 @@
   (vec
    (concat
     rules.market/rules
+    rules.citizens/eating-rules
     rules.allocation/rules
     rules.citizens/rules
     rules.actors.homesteaders/rules

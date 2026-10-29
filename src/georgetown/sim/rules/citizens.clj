@@ -5,7 +5,8 @@
     [georgetown.sim.citizen :as citizen]
     [georgetown.sim.constants :as constants]
     [georgetown.sim.schema :as schema]
-    [georgetown.sim.util.math :as math]))
+    [georgetown.sim.util.math :as math]
+    [georgetown.sim.world :as world]))
 
 (defn amp-stress [citizen]
   (let [age-factor (+ 0.5 (/ (citizen/age-in-years citizen) 100))]
@@ -142,6 +143,29 @@
                                  :event/render [[::render/citizen {:citizen-id (:citizen/id citizen)
                                                                    :citizen-name (:citizen/name citizen)}]
                                                  " immigrated"]})))}))
+
+(defn eat-food
+  {:rule/description "Citizens eat food from their stocks; those without go hungry"
+   :rule/inputs #{:world/citizens}
+   :rule/outputs #{:world/citizens :world/hungry-citizen-ids}}
+  [world]
+  (let [hungry-citizen-ids (->> (keys (:world/citizens world))
+                                (remove (fn [citizen-id]
+                                          (<= 1 (world/citizen-stock-amount world citizen-id :resource/food))))
+                                set)]
+    {:world/citizens
+     (:world/citizens
+       (reduce (fn [memo citizen-id]
+                 (if (contains? hungry-citizen-ids citizen-id)
+                   (update-in memo [:world/citizens citizen-id] citizen/stress-citizen constants/hungry-stress-increase)
+                   (world/update-citizen-stock memo citizen-id :resource/food - 1)))
+               world
+               (keys (:world/citizens world))))
+     :world/hungry-citizen-ids hungry-citizen-ids}))
+
+;; declared right after the market rules, so citizens eat what they just bought
+(def eating-rules
+  [#'eat-food])
 
 (def rules
   [#'citizen-maintenance
