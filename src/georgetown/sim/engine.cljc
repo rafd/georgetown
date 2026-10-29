@@ -18,7 +18,9 @@
 ;; declaration order breaks the tie (such pairs are reported in the plan)
 ;;
 ;; a key output by 2+ rules and input by none is an "accumulator":
-;; contributions are merged with `into`, in any order (eg. :world/txs)
+;; contributions are merged in any order;
+;; maps are deep-merged (eg. :world/public-stats),
+;; other collections use `into` (eg. :world/txs)
 
 (defn normalize-rule
   [rule]
@@ -167,6 +169,22 @@
                                                        (update :after rule-id-at))))
                                             set)}))
 
+(defn deep-merge
+  [a b]
+  (merge-with (fn [a-value b-value]
+                (if (and (map? a-value)
+                         (map? b-value))
+                  (deep-merge a-value b-value)
+                  b-value))
+              a
+              b))
+
+(defn accumulate
+  [accumulated contribution]
+  (if (map? contribution)
+    (deep-merge accumulated contribution)
+    ((fnil into []) accumulated contribution)))
+
 (defn run-rule
   [state accumulators {:rule/keys [id inputs outputs] :as rule}]
   (let [result ((:rule/fn rule) (select-keys state inputs))]
@@ -178,7 +196,7 @@
     (reduce
       (fn [memo [state-key value]]
         (if (contains? accumulators state-key)
-          (update memo state-key (fnil into []) value)
+          (update memo state-key accumulate value)
           (assoc memo state-key value)))
       state
       result)))

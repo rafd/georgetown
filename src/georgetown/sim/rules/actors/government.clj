@@ -6,7 +6,7 @@
 (defn citizens-dividend
   {:rule/description "Tax revenue and helicopter money go to citizens per capita"
    :rule/inputs #{:world/actor-tax-deltas :world/citizens :world/actors}
-   :rule/outputs #{:world/citizens :world/actors :world/helicopter-money}}
+   :rule/outputs #{:world/citizens :world/actors :world/public-stats}}
   ;; taxes come in, a fraction of the state balance goes out
   ;; as a citizens dividend, plus helicopter money, to keep the money supply
   ;; proportional to population
@@ -42,10 +42,10 @@
                 world
                 (keys citizens))
         (world/update-actor-money state-actor-id (- revenues dividend))
-        (assoc :world/helicopter-money helicopter-money)
+        (assoc :world/public-stats {:sim.out/helicopter-money helicopter-money})
         (select-keys [:world/citizens
                       :world/actors
-                      :world/helicopter-money]))))
+                      :world/public-stats]))))
 
 (def rules
   [#'citizens-dividend])

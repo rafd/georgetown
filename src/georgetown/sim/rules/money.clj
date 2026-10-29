@@ -83,7 +83,7 @@
   {:rule/description "Oligarch cash gains or loses value to regulate the oligarch:citizen money split"
    :rule/inputs #{:world/actors :world/citizens}
    :rule/outputs #{:world/actors :world/citizens :world/actor-interest-deltas
-                   :world/cash-ratio-before :world/interest-rate}}
+                   :world/public-stats}}
   [{:world/keys [citizens] :as world}]
   (let [oligarchs (world/oligarchs world)
         population (count citizens)
@@ -127,20 +127,17 @@
                 world)]
     (-> world
         (assoc :world/actor-interest-deltas actor-interest-deltas
-               :world/cash-ratio-before cash-ratio-before
-               :world/interest-rate interest-rate)
+               :world/public-stats {:sim.out/cash-ratio-before cash-ratio-before
+                                    :sim.out/stabilization-rate interest-rate})
         (select-keys [:world/actors
                       :world/citizens
                       :world/actor-interest-deltas
-                      :world/cash-ratio-before
-                      :world/interest-rate]))))
+                      :world/public-stats]))))
 
 (defn final-balances
   {:rule/description "Post-money-flow balance totals and cash ratio"
    :rule/inputs #{:world/actors :world/citizens}
-   :rule/outputs #{:world/final-oligarch-balances :world/final-oligarch-balance-total :world/final-state-balance
-                   :world/final-citizen-savings :world/final-net-money-balance
-                   :world/cash-ratio-after}}
+   :rule/outputs #{:world/final-oligarch-balances :world/public-stats}}
   [{:world/keys [citizens] :as world}]
   (let [final-state-balance (world/state-money-balance world)
         final-oligarch-balances (->> (world/oligarchs world)
@@ -158,13 +155,14 @@
                                    final-citizen-savings
                                    final-oligarch-balance-total)]
     {:world/final-oligarch-balances final-oligarch-balances
-     :world/final-oligarch-balance-total final-oligarch-balance-total
-     :world/final-state-balance final-state-balance
-     :world/final-citizen-savings final-citizen-savings
-     :world/final-net-money-balance final-net-money-balance
-     :world/cash-ratio-after (if (zero? final-net-money-balance)
-                               0
-                               (/ final-oligarch-balance-total final-net-money-balance))}))
+     :world/public-stats
+     {:sim.out/total-citizen-savings final-citizen-savings
+      :sim.out/net-money-balance final-net-money-balance
+      :sim.out/oligarch-money-balance final-oligarch-balance-total
+      :sim.out/government-money-balance final-state-balance
+      :sim.out/cash-ratio-after (if (zero? final-net-money-balance)
+                                  0
+                                  (/ final-oligarch-balance-total final-net-money-balance))}}))
 
 (defn bankruptcies
   {:rule/description "Actors with a negative balance are removed from the island"

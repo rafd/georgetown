@@ -136,7 +136,7 @@
                                     (offer-utilization fill-amount (:tender/capacity tender))))))
                   world*
                   final-tenders))
-        (assoc :world/food-stats
+        (assoc :world/food-market-stats
                {:demand population
                 :affordable-demand (count buyers)
                 :available-supply available-supply
@@ -151,22 +151,26 @@
    :rule/inputs #{:world/offers :world/citizens :world/actors
                   :world/improvements :world/utilizations}
    :rule/outputs #{:world/citizens :world/actors :world/improvements :world/utilizations
-                   :world/food-stats}}
+                   :world/food-market-stats :world/public-stats}}
   [world]
   (-> world
       run-food-market
+      (as-> world*
+        (assoc world* :world/public-stats
+               {:sim.out/resources {:resource/food (:world/food-market-stats world*)}}))
       (select-keys [:world/citizens
                     :world/actors
                     :world/improvements
                     :world/utilizations
-                    :world/food-stats])))
+                    :world/food-market-stats
+                    :world/public-stats])))
 
 (defn shelter-market
   {:rule/description "At night, housing offers set the shelter clearing price; allocation decides who rents"
    :rule/inputs #{:world/shift :world/offers :world/citizens :world/previous-public-stats}
-   :rule/outputs #{:world/shelter-stats}}
+   :rule/outputs #{:world/shelter-market-stats}}
   [{:world/keys [shift citizens previous-public-stats] :as world}]
-  {:world/shelter-stats
+  {:world/shelter-market-stats
    (if (= :time-shift/night shift)
      (let [citizens (vals citizens)
            {:keys [clearing-price buyers available-supply]}

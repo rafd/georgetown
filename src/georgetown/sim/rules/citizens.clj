@@ -49,7 +49,7 @@
 (defn deaths
   {:rule/description "Citizens may die, by age and stress"
    :rule/inputs #{:world/citizens}
-   :rule/outputs #{:world/citizens :world/dead-citizen-ids :world/txs :world/events}}
+   :rule/outputs #{:world/citizens :world/public-stats :world/txs :world/events}}
   [{:world/keys [citizens]}]
   (let [dead-citizen-ids (->> citizens
                               vals
@@ -59,7 +59,7 @@
                               set)
         dead-citizens (map citizens dead-citizen-ids)]
     {:world/citizens (apply dissoc citizens dead-citizen-ids)
-     :world/dead-citizen-ids dead-citizen-ids
+     :world/public-stats {:sim.out/deaths (count dead-citizen-ids)}
      :world/txs (->> dead-citizen-ids
                      (mapv (fn [citizen-id]
                              [:db/retractEntity [:citizen/id citizen-id]])))
@@ -80,7 +80,7 @@
 (defn emigration
   {:rule/description "Very stressed citizens may leave the island"
    :rule/inputs #{:world/citizens}
-   :rule/outputs #{:world/citizens :world/emigrant-citizen-ids :world/txs :world/events}}
+   :rule/outputs #{:world/citizens :world/public-stats :world/txs :world/events}}
   [{:world/keys [citizens]}]
   (let [emigrant-citizen-ids (->> citizens
                                   vals
@@ -90,7 +90,7 @@
                                   set)
         emigrant-citizens (map citizens emigrant-citizen-ids)]
     {:world/citizens (apply dissoc citizens emigrant-citizen-ids)
-     :world/emigrant-citizen-ids emigrant-citizen-ids
+     :world/public-stats {:sim.out/emigrations (count emigrant-citizen-ids)}
      :world/txs (->> emigrant-citizen-ids
                      (mapv (fn [citizen-id]
                              [:db/retractEntity [:citizen/id citizen-id]])))
@@ -147,7 +147,7 @@
 (defn eat-food
   {:rule/description "Citizens eat food from their stocks; those without go hungry"
    :rule/inputs #{:world/citizens}
-   :rule/outputs #{:world/citizens :world/hungry-citizen-ids}}
+   :rule/outputs #{:world/citizens :world/public-stats}}
   [world]
   (let [hungry-citizen-ids (->> (keys (:world/citizens world))
                                 (remove (fn [citizen-id]
@@ -161,7 +161,13 @@
                    (world/update-citizen-stock memo citizen-id :resource/food - 1)))
                world
                (keys (:world/citizens world))))
-     :world/hungry-citizen-ids hungry-citizen-ids}))
+     :world/public-stats
+     {:sim.out/hungry-count (count hungry-citizen-ids)
+      :sim.out/citizen-states (->> (keys (:world/citizens world))
+                                   (map (fn [citizen-id]
+                                          [citizen-id
+                                           {:citizen-state/hungry? (contains? hungry-citizen-ids citizen-id)}]))
+                                   (into {}))}}))
 
 ;; declared right after the market rules, so citizens eat what they just bought
 (def eating-rules

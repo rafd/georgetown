@@ -1,6 +1,7 @@
 (ns georgetown.sim.tick
   (:require
     [bloom.commons.uuid :as uuid]
+    [com.rpl.specter :as x]
     [dat.api :as dat]
     [taoensso.telemere :as t]
     [georgetown.server.db :as db-api]
@@ -188,7 +189,12 @@
   (let [new-epoch (inc (:world/epoch world))]
     (doall
       (concat
-        (for [[k v] {:island/public-stats (:world/public-stats world)
+        (for [[k v] {;; transit is struggling with bignums(?)
+                     ;; for now, just cast all to double
+                     :island/public-stats (x/transform
+                                            (x/walker number?)
+                                            double
+                                            (:world/public-stats world))
                      :island/joy (long (:world/joy world))
                      :island/epoch new-epoch}]
           [:db/add [:island/id island-id] k v])

@@ -13,10 +13,10 @@
 
 (defn oligarch-rents
   {:rule/description "At night, bot oligarchs set house rents to the shelter clearing price"
-   :rule/inputs #{:world/shift :world/shelter-stats :world/offers :world/actors}
+   :rule/inputs #{:world/shift :world/shelter-market-stats :world/offers :world/actors}
    :rule/outputs #{:world/txs}}
-  [{:world/keys [shift shelter-stats offers] :as world}]
-  (let [clearing-price (:clearing-price shelter-stats)
+  [{:world/keys [shift shelter-market-stats offers] :as world}]
+  (let [clearing-price (:clearing-price shelter-market-stats)
         bot-ids (set (bot-ids world))]
     {:world/txs (if (and (= :time-shift/night shift)
                          clearing-price)
@@ -59,13 +59,13 @@
 
 (defn oligarch-investment
   {:rule/description "At night, bot oligarchs borrow and build a house when rent covers the loan payment"
-   :rule/inputs #{:world/shift :world/shelter-stats :world/free-lots :world/actors :world/epoch}
+   :rule/inputs #{:world/shift :world/shelter-market-stats :world/free-lots :world/actors :world/epoch}
    :rule/outputs #{:world/free-lots :world/actors :world/txs :world/events}}
-  [{:world/keys [shift shelter-stats] :as world}]
-  (let [clearing-price (:clearing-price shelter-stats)]
+  [{:world/keys [shift shelter-market-stats] :as world}]
+  (let [clearing-price (:clearing-price shelter-market-stats)]
     (-> (if (and (= :time-shift/night shift)
                  clearing-price
-                 (pos? (or (:unserved-count shelter-stats) 0)))
+                 (pos? (or (:unserved-count shelter-market-stats) 0)))
           (reduce (fn [memo actor-id]
                     (invest memo actor-id clearing-price))
                   world

@@ -104,10 +104,11 @@
                         (zero? (:allocate/capacity offer))))))))
 
 (defn previous-unhoused-citizen-ids
-  [previous-public-stats]
+  [{:world/keys [previous-public-stats citizens]}]
   (->> (:sim.out/citizen-states previous-public-stats)
        (keep (fn [[citizen-id citizen-state]]
-               (when (:citizen-state/unhoused? citizen-state)
+               (when (and (:citizen-state/unhoused? citizen-state)
+                          (contains? citizens citizen-id))
                  citizen-id)))
        set))
 
@@ -115,9 +116,9 @@
   {:rule/description "Citizens are assigned to time offers (jobs, leisure and, at night, shelter) for the shift"
    :rule/inputs #{:world/shift :world/offers :world/citizens :world/actors
                   :world/improvements :world/utilizations
-                  :world/food-stats :world/shelter-stats :world/previous-public-stats}
+                  :world/food-market-stats :world/shelter-market-stats :world/previous-public-stats}
    :rule/outputs #{:world/citizens :world/actors :world/improvements :world/utilizations
-                   :world/allocation-stats :world/shelter-stats :world/unhoused-citizen-ids}}
+                   :world/public-stats :world/shelter-market-stats :world/unhoused-citizen-ids}}
   [world]
   (let [night? (= :time-shift/night (:world/shift world))
         time-offers (shift-time-offers world)
@@ -126,8 +127,8 @@
                                   [actor-id
                                    (max 0 (:actor/money-balance actor))]))
                            (into {}))
-        prices {:food-price (get-in world [:world/food-stats :clearing-price])
-                :shelter-price (get-in world [:world/shelter-stats :clearing-price])}
+        prices {:food-price (get-in world [:world/food-market-stats :clearing-price])
+                :shelter-price (get-in world [:world/shelter-market-stats :clearing-price])}
         allocations (allocate/allocate-shift
                       {:allocate.in/citizens (vals (:world/citizens world))
                        :allocate.in/offers time-offers
@@ -168,7 +169,7 @@
                                (->> (keys (:world/citizens world))
                                     (remove housed-citizen-ids)
                                     set)
-                               (previous-unhoused-citizen-ids (:world/previous-public-stats world)))
+                               (previous-unhoused-citizen-ids world))
         rent-paid (->> housed-citizen-ids
                        (map (fn [citizen-id]
                               (:allocate/citizen-money-cost (offers-by-id (allocations citizen-id)))))
@@ -198,7 +199,7 @@
                                      citizen/stress-citizen constants/unhoused-stress-increase))
                         world*
                         unhoused-citizen-ids))
-              (update :world/shelter-stats merge
+              (update :world/shelter-market-stats merge
                       {:supply (count housed-citizen-ids)
                        :cost rent-paid
                        :average-price (if (seq housed-citizen-ids)
@@ -206,29 +207,33 @@
                                         0.0)
                        :unserved-count (count unhoused-citizen-ids)})))
         (assoc :world/unhoused-citizen-ids unhoused-citizen-ids)
-        (assoc :world/allocation-stats
-               {:citizen-activities (->> allocations
-                                         (map (fn [[citizen-id offer-id]]
-                                                [citizen-id
-                                                 (if offer-id
-                                                   (:offer/type (offers-by-id offer-id))
-                                                   :activity/idle)]))
-                                         (into {}))
-                :employed-count (count employed-citizen-ids)
-                :idle-count (->> allocations
-                                 vals
-                                 (filter nil?)
-                                 count)
-                :job-seeker-count (count job-seeker-ids)
-                :job-seekers-employed-count (count (set/intersection job-seeker-ids
-                                                                    employed-citizen-ids))
-                :job-openings (allocate/job-openings time-offers actor-budgets)})
+        (as-> world*
+          (assoc world* :world/public-stats
+                 {:sim.out/employed-count (count employed-citizen-ids)
+                  :sim.out/idle-count (->> allocations
+                                           vals
+                                           (filter nil?)
+                                           count)
+                  :sim.out/job-seeker-count (count job-seeker-ids)
+                  :sim.out/job-seekers-employed-count (count (set/intersection job-seeker-ids
+                                                                              employed-citizen-ids))
+                  :sim.out/job-openings (allocate/job-openings time-offers actor-budgets)
+                  :sim.out/unhoused-count (:unserved-count (:world/shelter-market-stats world*))
+                  :sim.out/resources {:resource/shelter (:world/shelter-market-stats world*)}
+                  :sim.out/citizen-states (->> (keys (:world/citizens world))
+                                               (map (fn [citizen-id]
+                                                      [citizen-id
+                                                       {:citizen-state/unhoused? (contains? unhoused-citizen-ids citizen-id)
+                                                        :citizen-state/last-activity (if-let [offer-id (allocations citizen-id)]
+                                                                                       (:offer/type (offers-by-id offer-id))
+                                                                                       :activity/idle)}]))
+                                               (into {}))}))
         (select-keys [:world/citizens
                       :world/actors
                       :world/improvements
                       :world/utilizations
-                      :world/allocation-stats
-                      :world/shelter-stats
+                      :world/public-stats
+                      :world/shelter-market-stats
                       :world/unhoused-citizen-ids]))))
 
 (def rules
