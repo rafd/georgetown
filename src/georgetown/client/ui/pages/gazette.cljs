@@ -156,7 +156,13 @@
                 [ui/resource-amount clearing-price 2 :resource/money resource-id]]
                [:div {:tw kv-row-tw}
                 [:span "cost"]
-                [ui/resource-amount cost 0 :resource/money]]]
+                [ui/resource-amount cost 0 :resource/money]]
+               (when (= :resource/food resource-id)
+                 [:div {:tw kv-row-tw}
+                  [ui/label-with-info
+                   "citizen stock"
+                   "total food held by citizens"]
+                  [ui/resource-amount (:sim.out/total-citizen-food stats) 0 :resource/food]])]
               [:td
                [:span {:tw "text-xs"} (:label in-need)]
                [dataviz/multi-sparkline (x-stats [x/ALL (:stat in-need)])]
@@ -166,7 +172,12 @@
                 (x-stats [x/ALL :sim.out/resources resource-id :available-supply])]
                [:span {:tw "text-xs"} "price"]
                [dataviz/multi-sparkline
-                (x-stats [x/ALL :sim.out/resources resource-id :clearing-price])]]])))]])])
+                (x-stats [x/ALL :sim.out/resources resource-id :clearing-price])]
+               (when (= :resource/food resource-id)
+                 [:<>
+                  [:span {:tw "text-xs"} "citizen stock"]
+                  [dataviz/multi-sparkline
+                   (x-stats [x/ALL :sim.out/total-citizen-food])]])]])))]])])
 
 (defn page
   [_]

@@ -28,7 +28,7 @@
   ;; [stat-key label minimum maximum sig-figs value-fn?]
   [[:citizen/age-ticks "Age" 0 100 0 time/ticks->years]
    [:citizen/residency-ticks "Residency" 0 100 1 time/ticks->years]
-   [:citizen/savings "Savings" 0 10000 0]
+   [:citizen/savings "Money" 0 10000 0]
    [:citizen/skill.intellect "Skill: Intellect" 0 1 2]
    [:citizen/skill.fitness "Skill: Fitness" 0 1 2]
    [:citizen/skill.social "Skill: Social" 0 1 2]
@@ -112,7 +112,8 @@
            (for [shift constants/shift-order]
              ^{:key shift}
              [:th (name shift)])
-           [:th {:tw "text-right"} "savings"]
+           [:th {:tw "text-right"} "money"]
+           [:th {:tw "text-right"} "food"]
            [:th "hungry"]
            [:th "unhoused"]]]
          [:tbody
@@ -135,18 +136,21 @@
                [:td {:tw "text-right tabular-nums"}
                 ;; day-states are in epoch order, so last = end of day
                 (ui/format (:citizen-state/savings (second (last day-states))) 0)]
+               [:td {:tw "text-right tabular-nums"}
+                (some-> (:citizen-state/food (second (last day-states)))
+                        (ui/format 1))]
                [day-state-count-cell day-states :citizen-state/hungry?]
                [day-state-count-cell day-states :citizen-state/unhoused?]]))]]])]))
 
-(defn savings-history-view
-  [citizen-id]
-  (let [savings (->> @state/public-stats-history
-                     (keep (fn [stats]
-                             (get-in stats [:sim.out/citizen-states citizen-id :citizen-state/savings]))))]
-    (when (seq savings)
+(defn citizen-state-history-view
+  [citizen-id state-key label]
+  (let [values (->> @state/public-stats-history
+                    (keep (fn [stats]
+                            (get-in stats [:sim.out/citizen-states citizen-id state-key]))))]
+    (when (seq values)
       [:div
-       [:h4 {:tw "text-xs font-bold"} "Savings"]
-       [dataviz/multi-sparkline savings]])))
+       [:h4 {:tw "text-xs font-bold"} label]
+       [dataviz/multi-sparkline values]])))
 
 (defn citizen-view
   [citizen-id]
@@ -163,7 +167,8 @@
        [:div {:tw "space-y-2"}
         [:h1 {:tw "text-sm font-bold"}
          [ui/resource-icon :resource/citizen] " " (ui/citizen-display-name citizen)]
-        [savings-history-view citizen-id]
+        [citizen-state-history-view citizen-id :citizen-state/savings "Money"]
+        [citizen-state-history-view citizen-id :citizen-state/food "Food"]
         [activity-history-view citizen-id]
         [:div {:tw "flex gap-2"}
          [:div

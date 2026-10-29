@@ -26,6 +26,15 @@
                     (:citizen/savings (:citizen row)))
     :column/render (fn [row]
                      (ui/format (:citizen/savings (:citizen row)) 0))}
+   {:column/key :column/food
+    :column/label "🥕"
+    :column/title "food"
+    :column/alignment :alignment/right
+    :column/value (fn [row]
+                    (:citizen-state/food (:citizen-state row)))
+    :column/render (fn [row]
+                     (some-> (:citizen-state/food (:citizen-state row))
+                             (ui/format 1)))}
    {:column/key :column/residency
     :column/label "🏝️"
     :column/title "years on island"

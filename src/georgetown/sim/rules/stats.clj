@@ -3,6 +3,9 @@
     [com.rpl.specter :as x]
     [georgetown.sim.citizen :as citizen]))
 
+(defn citizen-food [citizen]
+  (get-in citizen [:citizen/stocks :resource/food :stock/amount] 0.0))
+
 (defn public-stats
   {:rule/description "Joy and the public per-tick stats snapshot"
    :rule/inputs #{:world/epoch :world/shift :world/citizens
@@ -41,6 +44,10 @@
         :sim.out/deaths (count dead-citizen-ids)
         :sim.out/emigrations (count emigrant-citizen-ids)
         :sim.out/total-citizen-savings final-citizen-savings
+        :sim.out/total-citizen-food (->> citizens
+                                         vals
+                                         (map citizen-food)
+                                         (reduce + 0.0))
         :sim.out/mean-physical-stress (if (pos? population)
                                         (/ (->> citizens
                                                 vals
@@ -70,7 +77,8 @@
                        {:citizen-state/hungry? (contains? hungry-citizen-ids citizen-id)
                         :citizen-state/unhoused? (contains? unhoused-citizen-ids citizen-id)
                         :citizen-state/last-activity (get citizen-activities citizen-id)
-                        :citizen-state/savings (:citizen/savings citizen)}]))
+                        :citizen-state/savings (:citizen/savings citizen)
+                        :citizen-state/food (citizen-food citizen)}]))
                (into {})))
         :sim.out/resources {:resource/food food-stats
                             :resource/shelter shelter-stats}
