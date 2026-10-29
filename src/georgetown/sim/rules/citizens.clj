@@ -110,16 +110,23 @@
        (filter true?)
        count))
 
+(defn add-citizens-txs
+  [island-id new-citizens]
+  (if (seq new-citizens)
+    [{:island/id island-id
+      :island/citizens new-citizens}]
+    []))
+
 (defn births
   {:rule/description "Citizens may be born, in proportion to the population"
-   :rule/inputs #{:world/citizens}
-   :rule/outputs #{:world/new-citizens :world/events}}
-  [{:world/keys [citizens]}]
+   :rule/inputs #{:world/island-id :world/citizens}
+   :rule/outputs #{:world/txs :world/events}}
+  [{:world/keys [island-id citizens]}]
   (let [newborns (->> (repeatedly (fn []
                                     (citizen/random ::schema/generator-baby)))
                       (take (randomize (count citizens) constants/birth-chance-per-citizen-per-tick))
                       vec)]
-    {:world/new-citizens newborns
+    {:world/txs (add-citizens-txs island-id newborns)
      :world/events (->> newborns
                         (mapv (fn [citizen]
                                 {:event/type :event.type/citizen-born
@@ -130,12 +137,13 @@
 
 (defn immigration
   {:rule/description "Occasionally, a citizen immigrates to the island"
-   :rule/outputs #{:world/new-citizens :world/events}}
-  [_]
+   :rule/inputs #{:world/island-id}
+   :rule/outputs #{:world/txs :world/events}}
+  [{:world/keys [island-id]}]
   (let [immigrants (if (< (rand) constants/citizen-immigration-chance)
                      [(citizen/random ::schema/generator-immigrant)]
                      [])]
-    {:world/new-citizens immigrants
+    {:world/txs (add-citizens-txs island-id immigrants)
      :world/events (->> immigrants
                         (mapv (fn [citizen]
                                 {:event/type :event.type/citizen-immigrated
@@ -179,7 +187,7 @@
    #'emigration])
 
 ;; declared after the money & stats rules, matching the original tick order
-;; (immigration has no inputs; its position relies on declaration-order tie-breaking)
+;; (immigration reads only :world/island-id; its position relies on declaration-order tie-breaking)
 (def population-rules
   [#'births
    #'immigration])

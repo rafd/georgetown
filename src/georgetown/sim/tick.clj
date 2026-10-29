@@ -128,7 +128,8 @@
                       [(missing? $ ?lot :lot/deed)]
                       [(missing? $ ?lot :lot/improvement)]]
                     island-id)]
-    {:world/epoch (:island/epoch island)
+    {:world/island-id island-id
+     :world/epoch (:island/epoch island)
      :world/shift (constants/epoch->shift (:island/epoch island))
      :world/previous-public-stats (:island/public-stats island)
      :world/citizens (->> (:island/citizens island)
@@ -237,11 +238,7 @@
                        (events/event-txs db island-id
                                          (assoc event :event/epoch new-epoch)))))
         (events/prune-event-txs db island-id (- new-epoch constants/event-retention-ticks))
-        (:world/txs world)
-        ;; births & immigration
-        (when (seq (:world/new-citizens world))
-          [{:island/id island-id
-            :island/citizens (vec (:world/new-citizens world))}])))))
+        (:world/txs world)))))
 
 (defn tick!
   [db island-id]
