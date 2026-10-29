@@ -125,8 +125,8 @@
            :offerable/effects
            [[:effect.direction/from-citizen :resource/time 1]
             [:effect.direction/from-citizen :resource/money :var/entry-fee]
-            [:effect.direction/to-citizen :citizen/physical-stress -0.02]
-            [:effect.direction/to-citizen :citizen/mental-stress -0.02]
+            [:effect.direction/to-citizen :citizen/physical-stress -0.04]
+            [:effect.direction/to-citizen :citizen/mental-stress -0.04]
             [:effect.direction/to-actor :resource/money :var/entry-fee]]}]}
 
         {:blueprint/id :improvement.type/farm
