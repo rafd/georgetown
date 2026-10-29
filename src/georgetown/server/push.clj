@@ -82,7 +82,6 @@
     (some->
       (db-api/q db '[:find (pull ?actor
                         [:actor/id
-                         :actor/money-balance
                          :actor/private-stats
                          {:actor/stocks
                           [:stock/id

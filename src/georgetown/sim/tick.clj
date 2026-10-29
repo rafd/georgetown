@@ -9,7 +9,8 @@
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.constants :as constants]
     [georgetown.sim.engine :as engine]
-    [georgetown.sim.rules :as rules]))
+    [georgetown.sim.rules :as rules]
+    [georgetown.sim.world :as world]))
 
 ;; ---- world extraction ----
 
@@ -33,7 +34,6 @@
         actors (->> (db-api/q db '[:find [(pull ?actor
                                          [:actor/id
                                           :actor/type
-                                          :actor/money-balance
                                           {:user/_actors [:user/id]}
                                           {:actor/loans [:loan/id]}
                                           {:actor/stocks [:stock/id
@@ -50,7 +50,6 @@
                              :actor/bot? (and (= :actor.type/oligarch (:actor/type actor))
                                               (empty? (:user/_actors actor)))
                              :actor/loan-count (count (:actor/loans actor))
-                             :actor/money-balance (:actor/money-balance actor)
                              :actor/stocks (stocks-by-resource (:actor/stocks actor))}]))
                     (into {}))
         improvements (->> (db-api/q db '[:find (pull ?improvement
@@ -140,7 +139,7 @@
      :world/actors actors
      :world/initial-actor-balances (->> actors
                                         (map (fn [[actor-id actor]]
-                                               [actor-id (:actor/money-balance actor)]))
+                                               [actor-id (world/actor-money actor)]))
                                         (into {}))
      :world/improvements improvements
      :world/offers offers
@@ -201,9 +200,7 @@
           [:db/add [:island/id island-id] k v])
         ;; citizens
         (for [citizen (vals (:world/citizens world))]
-          (-> citizen
-              (dissoc :citizen/stocks)
-              (update :citizen/savings double)))
+          (dissoc citizen :citizen/stocks))
         (mapcat (fn [[citizen-id citizen]]
                   (stock-txs :citizen/id citizen-id
                              :citizen/stocks (:citizen/stocks citizen)))
@@ -211,13 +208,11 @@
         ;; actors
         (mapcat (fn [[actor-id actor]]
                   (concat
-                    [[:db/add [:actor/id actor-id]
-                      :actor/money-balance (long (:actor/money-balance actor))]]
                     (when (= :actor.type/oligarch (:actor/type actor))
                       [[:db/add [:actor/id actor-id]
                         :actor/private-stats
                         {:stats.private/net-cashflow (double
-                                                       (- (:actor/money-balance actor)
+                                                       (- (world/actor-money actor)
                                                           (get-in world [:world/initial-actor-balances actor-id] 0)))
                          :stats.private/stabilization-payment (double (get (:world/actor-interest-deltas world) actor-id 0))}]])
                     (stock-txs :actor/id actor-id

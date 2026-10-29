@@ -1,6 +1,7 @@
 (ns georgetown.sim.market
   (:require
-    [hyperfiddle.rcf :as rcf]))
+    [hyperfiddle.rcf :as rcf]
+    [georgetown.sim.world :as world]))
 
 (defn market
   [demand-resource demand-amount supply-resource max-supply-amount tenders]
@@ -409,7 +410,7 @@
                     (map demand-fn)
                     (reduce + 0))
         total-savings (->> citizens
-                           (map :citizen/savings)
+                           (map world/citizen-money)
                            (reduce + 0.0))
         {clearing-price :market/clearing-unit-price}
         (market resource demand
@@ -418,7 +419,7 @@
         orders (->> citizens
                     (map (fn [citizen]
                            {:citizen citizen
-                            :units (affordable-units (:citizen/savings citizen)
+                            :units (affordable-units (world/citizen-money citizen)
                                                      (demand-fn citizen)
                                                      clearing-price)}))
                     (filter (fn [order]
@@ -432,7 +433,7 @@
                               (map :units)
                               (reduce + 0))
                 :resource/money (->> buyers
-                                     (map :citizen/savings)
+                                     (map world/citizen-money)
                                      (reduce + 0.0))
                 tenders)]
     {:clearing-price clearing-price

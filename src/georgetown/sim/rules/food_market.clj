@@ -91,7 +91,7 @@
         (as-> world*
           (reduce (fn [memo [citizen-id units]]
                     (-> memo
-                        (world/update-citizen-savings citizen-id (- (* units average-price)))
+                        (world/update-citizen-money citizen-id (- (* units average-price)))
                         (world/update-citizen-stock citizen-id :resource/food + units)))
                   world*
                   allocation))

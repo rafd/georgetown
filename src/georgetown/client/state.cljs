@@ -40,13 +40,21 @@
 (defonce offer-utilization-history (r/atom '()))
 
 (defonce money-balance
-  (r/reaction (:actor/money-balance @actor)))
+  (r/reaction
+    (or (->> (:actor/stocks @actor)
+             (filter (fn [stock]
+                       (= :resource/money (:stock/resource stock))))
+             first
+             :stock/amount)
+        0)))
 
 (defonce stocks
   (r/reaction
     (->> (:actor/stocks @actor)
          (filter (fn [stock]
-                   (pos? (:stock/amount stock))))
+                   (and
+                     (not= :resource/money (:stock/resource stock))
+                     (pos? (:stock/amount stock)))))
          (sort-by :stock/resource))))
 
 (defonce improvements

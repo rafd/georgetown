@@ -3,21 +3,22 @@
     [bloom.commons.uuid :as uuid]
     [georgetown.sim.citizen :as citizen]
     [georgetown.sim.schema :as schema]
-    [georgetown.sim.terrain :as terrain]))
+    [georgetown.sim.terrain :as terrain]
+    [georgetown.sim.world :as world]))
 
 (defn generate
   ([seed]
    {:island/id (uuid/random)
     :island/actors [{:actor/id (uuid/random)
                      :actor/type :actor.type/homesteader
-                     :actor/money-balance 0}
+                     :actor/stocks [(world/money-stock 0)]}
                     {:actor/id (uuid/random)
                      :actor/type :actor.type/state
-                     :actor/money-balance 10000}
+                     :actor/stocks [(world/money-stock 10000)]}
                     ;; no :user/actors ref, so a bot
                     {:actor/id (uuid/random)
                      :actor/type :actor.type/oligarch
-                     :actor/money-balance 0}]
+                     :actor/stocks [(world/money-stock 0)]}]
     :island/epoch 0
     :island/joy 0
     :island/seed seed

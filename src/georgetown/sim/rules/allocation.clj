@@ -43,12 +43,12 @@
                        :effect.direction/from-citizen
                        (case target
                          :resource/time world*
-                         :resource/money (world/update-citizen-savings world* citizen-id (- amount))
+                         :resource/money (world/update-citizen-money world* citizen-id (- amount))
                          world*)
                        :effect.direction/to-citizen
                        (cond
                          (= :resource/money target)
-                         (world/update-citizen-savings world* citizen-id amount)
+                         (world/update-citizen-money world* citizen-id amount)
                          (contains? #{:citizen/physical-stress :citizen/mental-stress
                                       :citizen/skill.intellect :citizen/skill.fitness :citizen/skill.social} target)
                          (update-in world* [:world/citizens citizen-id target]
@@ -116,7 +116,7 @@
   (->> actors
        (map (fn [[actor-id actor]]
               [actor-id
-               (max 0 (:actor/money-balance actor))]))
+               (max 0 (world/actor-money actor))]))
        (into {})))
 
 (defn housed-citizen-ids

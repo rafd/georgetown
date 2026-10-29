@@ -154,7 +154,7 @@
                                                      :island-id island-id
                                                      :email "load@example.com"})]
        (db/transact! tx
-         [[:db/add [:actor/id actor-id] :actor/money-balance 100000000]])
+         [[:fn/deposit actor-id 100000000]])
        (doseq [[lot-id improvement-type] (map vector lot-ids improvement-types)]
          (develop-lot! {:tx tx
                         :user-id user-id

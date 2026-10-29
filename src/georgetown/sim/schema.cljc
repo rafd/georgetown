@@ -6,7 +6,8 @@
     [georgetown.sim.names :as names]
     [georgetown.sim.time :as time]
     [georgetown.sim.types :as types]
-    [georgetown.sim.util.math :as math]))
+    [georgetown.sim.util.math :as math]
+    [georgetown.sim.world :as world]))
 
 (def Email
   [:re #"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"])
@@ -50,8 +51,6 @@
     :actor/type {:dat/type :db.type/keyword
                  :dat/spec [:enum :actor.type/homesteader :actor.type/state :actor.type/oligarch]}
     :actor/private-stats {}
-    :actor/money-balance {:dat/type :db.type/long
-                          :dat/spec types/PosInt}
     :actor/stocks {:dat/rel [:dat.rel/many :entity/stock :stock/id]
                    :dat/component? true}
     :actor/deeds {:dat/rel [:dat.rel/many :entity/deed :deed/id]
@@ -66,11 +65,6 @@
                        :dat/spec :string
                        ::generator-immigrant names/random-full-name
                        ::generator-baby names/random-full-name}
-        :citizen/savings {:dat/type :db.type/float
-                          :dat/spec [:double {:min 0}]
-                          ::generator-immigrant (fn []
-                                                  (* 1200.0 (math/beta 5 5)))
-                          ::generator-baby (fn [] 0.0)}
         :citizen/age-ticks {:dat/type :db.type/long
                             :dat/spec [:int {:min 0}]
                             ::generator-immigrant (fn []
@@ -82,7 +76,11 @@
                                   ::generator-immigrant (fn [] 0)
                                   ::generator-baby (fn [] 0)}
         :citizen/stocks {:dat/rel [:dat.rel/many :entity/stock :stock/id]
-                         :dat/component? true}}
+                         :dat/component? true
+                         ::generator-immigrant (fn []
+                                                 [(world/money-stock (* 1200.0 (math/beta 5 5)))])
+                         ::generator-baby (fn []
+                                            [(world/money-stock 0.0)])}}
        (into (for [k [;; citizens have different 'preferences' with regards to how they can spend their time
                       ;; preferences range from 0.0 to 1.0, and start around 0.5
                       ;; preferences are set at birth/immigration

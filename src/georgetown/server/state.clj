@@ -5,25 +5,39 @@
     [datascript.core :as datascript]
     [georgetown.server.db :as db-api]
     [georgetown.sim.blueprints :as blueprints]
-    [georgetown.sim.island :as island]))
+    [georgetown.sim.island :as island]
+    [georgetown.sim.world :as world]))
 
 ;; TODO let's add a transfer function here that guarantees money moves atomically between accounts
 ;; register functions
+(defn money-stock-entity
+  [actor-entity]
+  (->> (:actor/stocks actor-entity)
+       (filter (fn [stock]
+                 (= :resource/money (:stock/resource stock))))
+       first))
+
+(defn deposit-txs
+  [actor-entity amount]
+  (if-let [stock (money-stock-entity actor-entity)]
+    [[:db/add (:db/id stock) :stock/amount
+      (double (+ (:stock/amount stock) amount))]]
+    [{:db/id (:db/id actor-entity)
+      :actor/stocks [(world/money-stock amount)]}]))
+
 (defn register-functions!
   [db]
   (dat/register-fn! db :fn/withdraw
     (fn [db actor-id amount]
       (if-let [actor (datascript/entity db [:actor/id actor-id])]
-        (if (<= amount (:actor/money-balance actor))
-          [[:db/add (:db/id actor) :actor/money-balance
-            (- (:actor/money-balance actor) amount)]]
+        (if (<= amount (or (:stock/amount (money-stock-entity actor)) 0.0))
+          (deposit-txs actor (- amount))
           (throw (ex-info "Insuffient funds" {})))
         (throw (ex-info (str "No actor with id " actor-id) {})))))
   (dat/register-fn! db :fn/deposit
     (fn [db actor-id amount]
       (if-let [actor (datascript/entity db [:actor/id actor-id])]
-        [[:db/add (:db/id actor) :actor/money-balance
-          (+ (:actor/money-balance actor) amount)]]
+        (deposit-txs actor amount)
         (throw (ex-info (str "No actor with id " actor-id) {})))))
   (dat/register-fn! db :fn/transfer-to-state
     (fn [db island-id amount]
@@ -32,8 +46,7 @@
                                     (filter (fn [actor]
                                               (= :actor.type/state (:actor/type actor))))
                                     first)]
-        [[:db/add (:db/id state-actor) :actor/money-balance
-          (+ (:actor/money-balance state-actor) amount)]]
+        (deposit-txs state-actor amount)
         (throw (ex-info (str "No state actor on island " island-id) {}))))))
 
 (defn create-island! [db]
@@ -187,12 +200,15 @@
 (defn can-afford?
   [db actor-id amount]
   (<= amount
-      (db-api/q db '[:find ?balance .
-              :in $ ?actor-id
-              :where
-              [?actor :actor/id ?actor-id]
-              [?actor :actor/money-balance ?balance]]
-            actor-id)))
+      (or (db-api/q db '[:find ?balance .
+                  :in $ ?actor-id
+                  :where
+                  [?actor :actor/id ?actor-id]
+                  [?actor :actor/stocks ?stock]
+                  [?stock :stock/resource :resource/money]
+                  [?stock :stock/amount ?balance]]
+                actor-id)
+          0.0)))
 
 (defn owns?
   ;; TODO rename to related-to?

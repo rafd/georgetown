@@ -23,9 +23,10 @@
     :column/title "savings"
     :column/alignment :alignment/right
     :column/value (fn [row]
-                    (:citizen/savings (:citizen row)))
+                    (:citizen-state/savings (:citizen-state row)))
     :column/render (fn [row]
-                     (ui/format (:citizen/savings (:citizen row)) 0))}
+                     (some-> (:citizen-state/savings (:citizen-state row))
+                             (ui/format 0)))}
    {:column/key :column/food
     :column/label "🥕"
     :column/title "food"

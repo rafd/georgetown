@@ -49,7 +49,7 @@
              (house-profitable? world actor-id clearing-price))
       (-> world
           (cond->
-            (< (get-in world [:world/actors actor-id :actor/money-balance]) price)
+            (< (world/actor-money (get-in world [:world/actors actor-id])) price)
             (actions/borrow actor-id))
           (actions/claim-and-build {:actor-id actor-id
                                     :lot-id lot-id

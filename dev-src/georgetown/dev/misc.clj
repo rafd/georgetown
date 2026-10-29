@@ -3,10 +3,10 @@
     [georgetown.server.db :as db]))
 
 ;; grant all residencies some money
-#_(doseq [r-id (db/q (db/db) '[:find [?actor ...]
-                       :where
-                       [?actor :actor/id _]])]
-    (db/transact! (db/db) [[:db/add r-id :actor/money-balance 1000]]))
+#_(doseq [actor-id (db/q (db/db) '[:find [?actor-id ...]
+                           :where
+                           [?actor :actor/id ?actor-id]])]
+    (db/transact! (db/db) [[:fn/deposit actor-id 1000]]))
 
 #_(db/q (db/db) '[:find [(pull ?actor [*]) ...]
         :where
@@ -34,7 +34,9 @@
   (->> (db/q (db/db) '[:find [?e ...]
                :where
                [?e :actor/id _]
-               [?e :actor/money-balance ?balance]
+               [?e :actor/stocks ?stock]
+               [?stock :stock/resource :resource/money]
+               [?stock :stock/amount ?balance]
                [(neg? ?balance)]])
        (map (fn [e-id]
               [:db/retractEntity e-id]))

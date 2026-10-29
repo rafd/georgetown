@@ -65,11 +65,11 @@
         population (count citizens)
         total-citizen-savings (->> citizens
                                    vals
-                                   (map :citizen/savings)
+                                   (map world/citizen-money)
                                    (reduce + 0.0))
         oligarch-balance (->> oligarchs
                               vals
-                              (map :actor/money-balance)
+                              (map world/actor-money)
                               (reduce + 0))
         net-money-balance (+ (world/state-money-balance world)
                              total-citizen-savings
@@ -81,7 +81,7 @@
         actor-interest-deltas (->> oligarchs
                                    (map (fn [[actor-id actor]]
                                           [actor-id
-                                           (let [balance (:actor/money-balance actor)]
+                                           (let [balance (world/actor-money actor)]
                                              (if (pos? balance)
                                                (- (* balance interest-rate) balance)
                                                0))]))
@@ -97,7 +97,7 @@
         world (if (pos? population)
                 (->> (keys citizens)
                      (reduce (fn [memo citizen-id]
-                               (world/update-citizen-savings memo citizen-id
+                               (world/update-citizen-money memo citizen-id
                                                              (/ (- interest-delta-total) population)))
                              world))
                 world)]
@@ -118,14 +118,14 @@
   (let [final-state-balance (world/state-money-balance world)
         final-oligarch-balances (->> (world/oligarchs world)
                                      (map (fn [[actor-id actor]]
-                                            [actor-id (:actor/money-balance actor)]))
+                                            [actor-id (world/actor-money actor)]))
                                      (into {}))
         final-oligarch-balance-total (->> final-oligarch-balances
                                           vals
                                           (reduce + 0))
         final-citizen-savings (->> citizens
                                    vals
-                                   (map :citizen/savings)
+                                   (map world/citizen-money)
                                    (reduce + 0.0))
         final-net-money-balance (+ final-state-balance
                                    final-citizen-savings

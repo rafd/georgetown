@@ -42,11 +42,11 @@
         dividend (* constants/citizens-dividend-rate state-balance)
         total-citizen-savings (->> citizens
                                    vals
-                                   (map :citizen/savings)
+                                   (map world/citizen-money)
                                    (reduce + 0.0))
         oligarch-balance (->> (world/oligarchs world)
                               vals
-                              (map :actor/money-balance)
+                              (map world/actor-money)
                               (reduce + 0))
         net-money-balance (+ state-balance
                              total-citizen-savings
@@ -60,7 +60,7 @@
                                0)]
     (-> (->> (keys citizens)
              (reduce (fn [memo citizen-id]
-                       (world/update-citizen-savings memo citizen-id per-citizen-dividend))
+                       (world/update-citizen-money memo citizen-id per-citizen-dividend))
                      world))
         (world/update-actor-money state-actor-id (- revenues dividend))
         (assoc :world/public-stats {:sim.out/helicopter-money helicopter-money})

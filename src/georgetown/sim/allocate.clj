@@ -5,7 +5,8 @@
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.constants :as constants]
     [georgetown.sim.time :as time]
-    [georgetown.sim.util.ortools :as ortools]))
+    [georgetown.sim.util.ortools :as ortools]
+    [georgetown.sim.world :as world]))
 
 (defn days-of-savings
   "Food is bought every shift, shelter once a night"
@@ -17,7 +18,7 @@
 (defn job-seeker?
   "Savings cover fewer than job-seeker-days of living costs"
   [citizen prices]
-  (< (days-of-savings (:citizen/savings citizen) prices)
+  (< (days-of-savings (world/citizen-money citizen) prices)
      constants/job-seeker-days))
 
 (defn paid-offer?
@@ -54,7 +55,7 @@
         weights (:offerable/skill-productivity-weights offerable)
         income (blueprints/effect-sum offer :effect.direction/to-citizen :resource/money)
         money-cost (blueprints/effect-sum offer :effect.direction/from-citizen :resource/money)
-        savings-after (max 0.0 (+ (:citizen/savings citizen) (- income money-cost)))
+        savings-after (max 0.0 (+ (world/citizen-money citizen) (- income money-cost)))
         food-after (+ (get-in citizen [:citizen/stocks :resource/food :stock/amount] 0.0)
                       (blueprints/effect-sum offer :effect.direction/to-citizen :resource/food))
         anticipated-stress (+ (if offer 0.0 (or idle-stress 0.0))
@@ -156,7 +157,7 @@
                 (for [citizen citizens
                       offer offers
                       :when (and (<= (:allocate/citizen-money-cost offer)
-                                     (:citizen/savings citizen))
+                                     (world/citizen-money citizen))
                                  (<= (:allocate/wage offer)
                                      (get actor-budgets (:offer/owner-id offer) 0)))
                       :let [coefficient (+ (Math/round
@@ -235,8 +236,8 @@
   (let [prices {:food-price 5.0
                 :shelter-price 5.0}]
     ;; daily living cost = 4 ticks * 5 + 5 = 25; job-seeker-days = 30 days = 750
-    (job-seeker? {:citizen/savings 740.0} prices) := true
-    (job-seeker? {:citizen/savings 760.0} prices) := false)
+    (job-seeker? {:citizen/stocks {:resource/money {:stock/amount 740.0}}} prices) := true
+    (job-seeker? {:citizen/stocks {:resource/money {:stock/amount 760.0}}} prices) := false)
 
   "job-openings"
   (let [job (fn [id owner wage capacity]
@@ -289,7 +290,7 @@
         :a :farm})
 
   "allocate-shift"
-  (let [base-citizen {:citizen/savings 100.0
+  (let [base-citizen {:citizen/stocks {:resource/money {:stock/amount 100.0}}
                       :citizen/preference.security 0.5
                       :citizen/preference.self-improvement 0.5
                       :citizen/preference.physical-stress 0.5
@@ -365,7 +366,7 @@
       (merge prices
              {:allocate.in/citizens [(merge base-citizen
                                             {:citizen/id :broke
-                                             :citizen/savings 0.0})]
+                                             :citizen/stocks {:resource/money {:stock/amount 0.0}}})]
               :allocate.in/offers [{:offer/id :farm-job
                                     :offer/type :offer/farm.job
                                     :offer/amount 100
@@ -381,7 +382,7 @@
        :allocate.in/shelter-price 5.0
        :allocate.in/citizens [(merge base-citizen
                                      {:citizen/id :bookworm
-                                      :citizen/savings 0.0
+                                      :citizen/stocks {:resource/money {:stock/amount 0.0}}
                                       :citizen/preference.intellectual-activity 0.7
                                       :citizen/preference.self-improvement 0.3
                                       :citizen/skill.intellect 0.8
@@ -411,7 +412,7 @@
        :allocate.in/shelter-price 5.0
        :allocate.in/citizens [(merge base-citizen
                                      {:citizen/id :bookworm
-                                      :citizen/savings 500.0
+                                      :citizen/stocks {:resource/money {:stock/amount 500.0}}
                                       :citizen/preference.intellectual-activity 0.7
                                       :citizen/preference.self-improvement 0.3
                                       :citizen/skill.intellect 0.8

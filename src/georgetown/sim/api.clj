@@ -8,7 +8,8 @@
     [georgetown.sim.actor-actions :as actions]
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.debt :as debt]
-    [georgetown.sim.time :as time]))
+    [georgetown.sim.time :as time]
+    [georgetown.sim.world :as world]))
 
 (def queries
   [
@@ -49,7 +50,7 @@
             [{:db/id -1
               :actor/id actor-id
               :actor/type :actor.type/oligarch
-              :actor/money-balance 0}
+              :actor/stocks [(world/money-stock 0)]}
              [:db/add [:island/id island-id]
               :island/actors -1]
              [:db/add [:user/id user-id]

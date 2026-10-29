@@ -1,6 +1,7 @@
 (ns georgetown.sim.rules.stats
   (:require
-    [georgetown.sim.citizen :as citizen]))
+    [georgetown.sim.citizen :as citizen]
+    [georgetown.sim.world :as world]))
 
 (defn citizen-food [citizen]
   (get-in citizen [:citizen/stocks :resource/food :stock/amount] 0.0))
@@ -42,7 +43,7 @@
       :sim.out/citizen-states (->> citizens
                                    (map (fn [[citizen-id citizen]]
                                           [citizen-id
-                                           {:citizen-state/savings (:citizen/savings citizen)
+                                           {:citizen-state/savings (world/citizen-money citizen)
                                             :citizen-state/food (citizen-food citizen)
                                             :citizen-state/physical-stress (:citizen/physical-stress citizen)
                                             :citizen-state/mental-stress (:citizen/mental-stress citizen)}]))
