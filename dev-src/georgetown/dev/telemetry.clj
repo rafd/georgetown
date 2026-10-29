@@ -70,7 +70,9 @@
        (filter :signal/parent-uid)
        (group-by :signal/parent-uid)
        (map (fn [[parent-uid children]]
-              [parent-uid (reduce + (map :signal/run-nsecs children))]))
+              [parent-uid (->> children
+                               (map :signal/run-nsecs)
+                               (reduce +))]))
        (into {})))
 
 (defn percentile
@@ -108,11 +110,18 @@
          (map (fn [[path steps]]
                 {:step/path path
                  ;; signals are written when spans end (children first), so order by the first seen
-                 :step/first-index (apply min (map :step/index steps))
+                 :step/first-index (->> steps
+                                        (map :step/index)
+                                        (apply min))
                  :step/rule? (:step/rule? (first steps))
                  :step/errors (count (filter :step/error? steps))
-                 :step/run (stats (map :step/run-ms steps))
-                 :step/self-mean (:stat/mean (stats (map :step/self-ms steps)))})))))
+                 :step/run (->> steps
+                                (map :step/run-ms)
+                                stats)
+                 :step/self-mean (->> steps
+                                      (map :step/self-ms)
+                                      stats
+                                      :stat/mean)})))))
 
 (defn ordered-steps
   "Depth-first, so each step comes after its parent"

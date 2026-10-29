@@ -14,28 +14,27 @@
        (group-by :offer/owner-id)
        (mapcat (fn [[owner-id owner-offers]]
                  (:tenders
-                   (reduce
-                     (fn [{:keys [remaining-food tenders]} offer]
-                       (let [labour-needed (blueprints/effect-sum offer :effect.direction/from-self :resource/labour)
-                             capacity (or (:offerable/capacity (blueprints/offerables (:offer/type offer)))
-                                          ##Inf)
-                             quantity (Math/floor
-                                        (min remaining-food
-                                             capacity
-                                             (world/offer-stock-limited-uses world offer)))]
-                         {:remaining-food (- remaining-food quantity)
-                          :tenders (conj tenders
-                                         {:tender/offer-id (:offer/id offer)
-                                          :tender/actor-id owner-id
-                                          :tender/improvement-id (:offer/improvement-id offer)
-                                          :tender/unit-price (:offer/amount offer)
-                                          :tender/capacity capacity
-                                          :tender/labour-per-unit labour-needed
-                                          :tender/supply [:resource/food quantity]
-                                          :tender/demand [:resource/money (* quantity (:offer/amount offer))]})}))
-                     {:remaining-food (world/actor-stock-amount world owner-id :resource/food)
-                      :tenders []}
-                     owner-offers))))))
+                   (->> owner-offers
+                        (reduce (fn [{:keys [remaining-food tenders]} offer]
+                                  (let [labour-needed (blueprints/effect-sum offer :effect.direction/from-self :resource/labour)
+                                        capacity (or (:offerable/capacity (blueprints/offerables (:offer/type offer)))
+                                                     ##Inf)
+                                        quantity (Math/floor
+                                                   (min remaining-food
+                                                        capacity
+                                                        (world/offer-stock-limited-uses world offer)))]
+                                    {:remaining-food (- remaining-food quantity)
+                                     :tenders (conj tenders
+                                                    {:tender/offer-id (:offer/id offer)
+                                                     :tender/actor-id owner-id
+                                                     :tender/improvement-id (:offer/improvement-id offer)
+                                                     :tender/unit-price (:offer/amount offer)
+                                                     :tender/capacity capacity
+                                                     :tender/labour-per-unit labour-needed
+                                                     :tender/supply [:resource/food quantity]
+                                                     :tender/demand [:resource/money (* quantity (:offer/amount offer))]})}))
+                                {:remaining-food (world/actor-stock-amount world owner-id :resource/food)
+                                 :tenders []})))))))
 
 (defn ration-round-robin
   "Returns citizen-id -> units; 1 unit per order per round until supply runs out."

@@ -52,11 +52,10 @@
                   :rule/mutates mutates
                   :rule/outputs outputs
                   :rule/fn rule}))]
-    (reduce
-      (fn [rule set-key]
-        (update rule set-key (fnil set #{})))
-      rule
-      rule-set-keys)))
+    (->> rule-set-keys
+         (reduce (fn [rule set-key]
+                   (update rule set-key (fnil set #{})))
+                 rule))))
 
 (defn rule-reads
   [{:rule/keys [inputs mutates]}]
@@ -68,21 +67,18 @@
 
 (defn key-roles
   [rules]
-  (reduce
-    (fn [memo [rule-index rule]]
-      (reduce
-        (fn [memo [set-key role]]
-          (reduce
-            (fn [memo state-key]
-              (update-in memo [state-key role] (fnil conj []) rule-index))
-            memo
-            (get rule set-key)))
-        memo
-        {:rule/inputs :readers
-         :rule/mutates :mutators
-         :rule/outputs :producers}))
-    {}
-    (map-indexed vector rules)))
+  (->> (map-indexed vector rules)
+       (reduce (fn [memo [rule-index rule]]
+                 (->> {:rule/inputs :readers
+                       :rule/mutates :mutators
+                       :rule/outputs :producers}
+                      (reduce (fn [memo [set-key role]]
+                                (->> (get rule set-key)
+                                     (reduce (fn [memo state-key]
+                                               (update-in memo [state-key role] (fnil conj []) rule-index))
+                                             memo)))
+                              memo)))
+               {})))
 
 (defn accumulator-keys
   [roles]
@@ -96,7 +92,8 @@
 
 (defn validate-rules!
   [rules roles]
-  (let [rule-ids (map :rule/id rules)]
+  (let [rule-ids (->> rules
+                      (map :rule/id))]
     (when (not= (count rule-ids) (count (set rule-ids)))
       (throw (ex-info "Duplicate rule ids"
                       {:rule-ids rule-ids}))))
@@ -225,13 +222,12 @@
                       {:rule/id id
                        :missing (remove (set (keys result)) outputs)
                        :extra (remove outputs (keys result))})))
-    (reduce
-      (fn [memo [state-key value]]
-        (if (contains? accumulators state-key)
-          (update memo state-key accumulate value)
-          (assoc memo state-key value)))
-      state
-      result)))
+    (->> result
+         (reduce (fn [memo [state-key value]]
+                   (if (contains? accumulators state-key)
+                     (update memo state-key accumulate value)
+                     (assoc memo state-key value)))
+                 state))))
 
 (defn run-debug
   [rules state]
@@ -244,25 +240,24 @@
     (when (seq missing-keys)
       (throw (ex-info "Initial state is missing keys that no rule produces"
                       {:missing-keys missing-keys})))
-    (reduce
-      (fn [memo rule-index]
-        (let [rule (nth rules rule-index)
-              state-before (:engine/state memo)
-              state-after (run-rule state-before accumulator-keys rule)]
-          (-> memo
-              (assoc :engine/state state-after)
-              (update :engine/steps conj
-                      {:rule/id (:rule/id rule)
-                       :engine/inputs (select-keys state-before (rule-reads rule))
-                       :engine/changed-keys (->> (rule-writes rule)
-                                                 (filter (fn [state-key]
-                                                           (not= (get state-before state-key)
-                                                                 (get state-after state-key))))
-                                                 set)}))))
-      {:engine/plan engine-plan
-       :engine/state state
-       :engine/steps []}
-      order-indices)))
+    (->> order-indices
+         (reduce (fn [memo rule-index]
+                   (let [rule (nth rules rule-index)
+                         state-before (:engine/state memo)
+                         state-after (run-rule state-before accumulator-keys rule)]
+                     (-> memo
+                         (assoc :engine/state state-after)
+                         (update :engine/steps conj
+                                 {:rule/id (:rule/id rule)
+                                  :engine/inputs (select-keys state-before (rule-reads rule))
+                                  :engine/changed-keys (->> (rule-writes rule)
+                                                            (filter (fn [state-key]
+                                                                      (not= (get state-before state-key)
+                                                                            (get state-after state-key))))
+                                                            set)}))))
+                 {:engine/plan engine-plan
+                  :engine/state state
+                  :engine/steps []}))))
 
 (defn run
   [rules state]

@@ -25,7 +25,8 @@
                          ;; clear children
                          (aset @iso-el "innerHTML" "")
                          (let [lots-by-xy (zipmap
-                                           (map (juxt :lot/x :lot/y) (:island/lots island))
+                                           (->> (:island/lots island)
+                                                (map (juxt :lot/x :lot/y)))
                                            (:island/lots island))
                                water-color (biome/color {:lot/x 0
                                                          :lot/y 1

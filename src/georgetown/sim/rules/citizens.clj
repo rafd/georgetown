@@ -22,10 +22,10 @@
   (let [decline-factor (* constants/skill-decline-base
                           (+ 0.5 (/ (citizen/age-in-years citizen) 100))
                           (+ 0.5 (citizen/mean-stress citizen)))]
-    (reduce (fn [citizen* skill]
-              (update citizen* skill (fn [level] (math/clamp01 (* level (- 1 decline-factor))))))
-            citizen
-            (keys blueprints/skill->talent))))
+    (->> (keys blueprints/skill->talent)
+         (reduce (fn [citizen* skill]
+                   (update citizen* skill (fn [level] (math/clamp01 (* level (- 1 decline-factor))))))
+                 citizen))))
 
 (defn citizen-maintenance
   {:rule/description "Citizens age, accumulate stress, and lose unused skills"
@@ -56,7 +56,8 @@
                                         (< (rand) (death-chance citizen))))
                               (map :citizen/id)
                               set)
-        dead-citizens (map citizens dead-citizen-ids)]
+        dead-citizens (->> dead-citizen-ids
+                           (map citizens))]
     {:world/citizens (apply dissoc citizens dead-citizen-ids)
      :world/public-stats {:sim.out/deaths (count dead-citizen-ids)}
      :world/txs (->> dead-citizen-ids
@@ -87,7 +88,8 @@
                                             (< (rand) (emigration-chance citizen))))
                                   (map :citizen/id)
                                   set)
-        emigrant-citizens (map citizens emigrant-citizen-ids)]
+        emigrant-citizens (->> emigrant-citizen-ids
+                               (map citizens))]
     {:world/citizens (apply dissoc citizens emigrant-citizen-ids)
      :world/public-stats {:sim.out/emigrations (count emigrant-citizen-ids)}
      :world/txs (->> emigrant-citizen-ids
@@ -153,12 +155,12 @@
                                 set)]
     {:world/citizens
      (:world/citizens
-       (reduce (fn [memo citizen-id]
-                 (if (contains? hungry-citizen-ids citizen-id)
-                   (update-in memo [:world/citizens citizen-id] citizen/stress-citizen constants/hungry-stress-increase)
-                   (world/update-citizen-stock memo citizen-id :resource/food - 1)))
-               world
-               (keys (:world/citizens world))))
+       (->> (keys (:world/citizens world))
+            (reduce (fn [memo citizen-id]
+                      (if (contains? hungry-citizen-ids citizen-id)
+                        (update-in memo [:world/citizens citizen-id] citizen/stress-citizen constants/hungry-stress-increase)
+                        (world/update-citizen-stock memo citizen-id :resource/food - 1)))
+                    world)))
      :world/public-stats
      {:sim.out/hungry-count (count hungry-citizen-ids)
       :sim.out/citizen-states (->> (keys (:world/citizens world))

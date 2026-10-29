@@ -89,17 +89,17 @@
         interest-delta-total (->> actor-interest-deltas
                                   vals
                                   (reduce + 0))
-        world (reduce (fn [memo [actor-id delta]]
-                        (world/update-actor-money memo actor-id delta))
-                      world
-                      actor-interest-deltas)
+        world (->> actor-interest-deltas
+                   (reduce (fn [memo [actor-id delta]]
+                             (world/update-actor-money memo actor-id delta))
+                           world))
         ;; actors' interest is paid by (or paid to) the citizens, per capita
         world (if (pos? population)
-                (reduce (fn [memo citizen-id]
-                          (world/update-citizen-savings memo citizen-id
-                                                        (/ (- interest-delta-total) population)))
-                        world
-                        (keys citizens))
+                (->> (keys citizens)
+                     (reduce (fn [memo citizen-id]
+                               (world/update-citizen-savings memo citizen-id
+                                                             (/ (- interest-delta-total) population)))
+                             world))
                 world)]
     (-> world
         (assoc :world/actor-interest-deltas actor-interest-deltas

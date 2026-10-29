@@ -3,7 +3,8 @@
     [georgetown.sim.util.noise :as noise]))
 
 (defn normalize-kernel [kernel]
-  (let [sum (reduce + (mapcat identity kernel))]
+  (let [sum (->> (mapcat identity kernel)
+                 (reduce +))]
     (mapv (fn [x] (mapv #(/ % sum) x)) kernel)))
 
 (defn gaussian-kernel [size sigma]
@@ -25,13 +26,14 @@
         kcenter (quot ksize 2)]
     (vec (for [i (range rows)]
            (vec (for [j (range cols)]
-                  (reduce + (for [ki (range ksize)
-                                  kj (range ksize)]
-                              (let [ii (- i (- ki kcenter))
-                                    jj (- j (- kj kcenter))]
-                                (if (and (>= ii 0) (< ii rows) (>= jj 0) (< jj cols))
-                                  (* (get-in matrix [ii jj]) (get-in kernel [ki kj]))
-                                  0))))))))))
+                  (->> (for [ki (range ksize)
+                             kj (range ksize)]
+                         (let [ii (- i (- ki kcenter))
+                               jj (- j (- kj kcenter))]
+                           (if (and (>= ii 0) (< ii rows) (>= jj 0) (< jj cols))
+                             (* (get-in matrix [ii jj]) (get-in kernel [ki kj]))
+                             0)))
+                       (reduce +))))))))
 
 (defn gaussian-blur [size sigma matrix]
   (let [kernel (gaussian-kernel size sigma)]

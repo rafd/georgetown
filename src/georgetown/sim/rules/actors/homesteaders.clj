@@ -32,14 +32,14 @@
                               long
                               (max 0))
                           0)]
-    (-> (reduce (fn [memo lot-id]
-                  (actions/claim-and-build memo {:actor-id homesteader-id
-                                                 :lot-id lot-id
-                                                 :improvement-type :improvement.type/homestead}))
-                world
-                (->> (keys free-lots)
-                     shuffle
-                     (take homestead-count)))
+    (-> (->> (keys free-lots)
+             shuffle
+             (take homestead-count)
+             (reduce (fn [memo lot-id]
+                       (actions/claim-and-build memo {:actor-id homesteader-id
+                                                      :lot-id lot-id
+                                                      :improvement-type :improvement.type/homestead}))
+                     world))
         (select-keys [:world/free-lots :world/actors :world/txs :world/events])
         (as-> outputs
           (merge {:world/txs []

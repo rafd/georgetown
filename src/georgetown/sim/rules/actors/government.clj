@@ -58,10 +58,10 @@
                                (/ (+ dividend helicopter-money)
                                   population)
                                0)]
-    (-> (reduce (fn [memo citizen-id]
-                  (world/update-citizen-savings memo citizen-id per-citizen-dividend))
-                world
-                (keys citizens))
+    (-> (->> (keys citizens)
+             (reduce (fn [memo citizen-id]
+                       (world/update-citizen-savings memo citizen-id per-citizen-dividend))
+                     world))
         (world/update-actor-money state-actor-id (- revenues dividend))
         (assoc :world/public-stats {:sim.out/helicopter-money helicopter-money})
         (select-keys [:world/citizens

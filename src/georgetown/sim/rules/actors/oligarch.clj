@@ -67,10 +67,10 @@
     (-> (if (and (= :time-shift/night shift)
                  clearing-price
                  (pos? (or (:unserved-count shelter-market-stats) 0)))
-          (reduce (fn [memo actor-id]
-                    (invest memo actor-id clearing-price))
-                  world
-                  (bot-ids world))
+          (->> (bot-ids world)
+               (reduce (fn [memo actor-id]
+                         (invest memo actor-id clearing-price))
+                       world))
           world)
         (select-keys [:world/free-lots :world/actors :world/txs :world/events])
         (as-> outputs

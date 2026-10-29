@@ -120,11 +120,16 @@
                    :x (+ 2 (* bar-width x-range))
                    :y (- bar-height (* y-factor value))}
             (ui/format value 0)])]]
-     (let [sig-figs (if (every? (fn [x] (< 1 x)) (map first datasets))
+     (let [sig-figs (if (->> datasets
+                             (map first)
+                             (every? (fn [x] (< 1 x))))
                       0
                       2)]
        [:div {:tw "flex flex-col text-right tabular-nums -mt-2px justify-between"}
-        (for [[dataset-index value] (map-indexed vector (sort > (map first datasets)))]
+        (for [[dataset-index value] (->> datasets
+                                         (map first)
+                                         (sort >)
+                                         (map-indexed vector))]
           ^{:key dataset-index}
           [:div {:style {:font-size "0.5rem" :line-height 1}}
            (ui/format value sig-figs)])])]))
@@ -158,7 +163,9 @@
         x-range (->> tenders
                      (map (fn [tender] (get-in tender [:tender/supply 1])))
                      (apply +))
-        y-range (apply max (map :tender/price tenders))
+        y-range (->> tenders
+                     (map :tender/price)
+                     (apply max))
         x-factor (/ width x-range)
         y-factor (/ height y-range)]
     [:div {:tw "flex relative items-end"

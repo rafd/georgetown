@@ -18,8 +18,9 @@
   ;; cp-sat only accepts integer coefficients
   {:pre [(every? integer? (vals coefficient-by-var-id))]}
   (LinearExpr/weightedSum
-    (into-array LinearArgument
-                (map bool-vars-by-id (keys coefficient-by-var-id)))
+    (->> (keys coefficient-by-var-id)
+         (map bool-vars-by-id)
+         (into-array LinearArgument))
     (long-array (vals coefficient-by-var-id))))
 
 (defn solve
@@ -45,7 +46,9 @@
         :at-most-one
         (let [[var-ids] args]
           (.addAtMostOne model ^"[Lcom.google.ortools.sat.Literal;"
-                               (into-array Literal (map bool-vars-by-id var-ids))))
+                               (->> var-ids
+                                    (map bool-vars-by-id)
+                                    (into-array Literal))))
         :<=
         (let [[coefficient-by-var-id bound] args]
           (.addLessOrEqual model

@@ -178,7 +178,8 @@
                  (group-by (fn [pair]
                              (first (:pair/id pair))))
                  (map (fn [[_citizen-id citizen-pairs]]
-                        [:at-most-one (map :pair/id citizen-pairs)])))
+                        [:at-most-one (->> citizen-pairs
+                                           (map :pair/id))])))
             capacity-constraints
             (->> pairs
                  (group-by (fn [pair]
@@ -205,7 +206,9 @@
                          (long (Math/floor (double (get actor-budgets owner-id 0))))])))
             solution (t/trace! {:id :allocate/ortools}
                        (ortools/solve
-                         {:ortools/bool-vars (set (map :pair/id pairs))
+                         {:ortools/bool-vars (->> pairs
+                                                  (map :pair/id)
+                                                  set)
                           :ortools/constraints (concat citizen-constraints
                                                        capacity-constraints
                                                        budget-constraints)

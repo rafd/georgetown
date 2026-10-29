@@ -85,9 +85,9 @@
 
 (defn retract-all! [db]
   (transact! db
-    (map (fn [e] [:db/retractEntity e])
-         (q db '[:find [?e ...]
-              :where [?e _ _]]))))
+    (->> (q db '[:find [?e ...]
+              :where [?e _ _]])
+         (map (fn [e] [:db/retractEntity e])))))
 
 (defn clear! [db]
   (dat/clear! db))

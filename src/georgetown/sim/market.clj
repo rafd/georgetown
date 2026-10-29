@@ -423,7 +423,8 @@
                                                      clearing-price)}))
                     (filter (fn [order]
                               (pos? (:units order)))))
-        buyers (map :citizen orders)
+        buyers (->> orders
+                    (map :citizen))
         {demand-filled :market/demand-filled
          supply-consumed :market/supply-consumed
          final-tenders :market/tenders}

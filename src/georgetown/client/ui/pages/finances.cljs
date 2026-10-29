@@ -19,7 +19,8 @@
          (x/select [x/ALL :stats.private/net-cashflow])
          (partition time/ticks-per-day)
          (map (fn [day-values]
-                (reduce + day-values))))]])
+                (->> day-values
+                     (reduce +)))))]])
 
 (defn offer-cell
   [offer]

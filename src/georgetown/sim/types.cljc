@@ -1,7 +1,9 @@
 (ns georgetown.sim.types)
 
 (defn key-by [f coll]
-  (into {} (map (juxt f identity) coll)))
+  (->> coll
+       (map (juxt f identity))
+       (into {})))
 
 (def resources
   (->> [{:resource/id :resource/citizen
@@ -121,7 +123,9 @@
           [:or number? VarId]]]]]
       [:fn {:error/message "effect refers to a var not declared in :offerable/var"}
        (fn [{:offerable/keys [var effects]}]
-         (let [declared-var-ids (set (map :var/id var))]
+         (let [declared-var-ids (->> var
+                                     (map :var/id)
+                                     set)]
            (->> effects
                 (map (fn [[_direction _target amount]] amount))
                 (filter keyword?)

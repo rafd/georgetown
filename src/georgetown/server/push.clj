@@ -175,12 +175,14 @@
                                               (map :sub/island-id)
                                               set)]
                           (zipmap island-ids
-                                  (map (partial island-state db) island-ids)))
+                                  (->> island-ids
+                                       (map (partial island-state db)))))
           user-states (let [user-ids (->> (vals subscriptions-snapshot)
                                           (map :sub/user-id)
                                           set)]
                         (zipmap user-ids
-                                (map (partial user-state db) user-ids)))]
+                                (->> user-ids
+                                     (map (partial user-state db)))))]
       ;; sessions with the same user and island get identical payloads,
       ;; so encode once per group
       (doseq [[[user-id island-id] group-subscriptions] (group-by (juxt :sub/user-id :sub/island-id)

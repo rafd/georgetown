@@ -18,16 +18,16 @@
     1.0))
 
 (defn grow-skills [citizen weights]
-  (reduce (fn [citizen* [skill weight]]
-            (update citizen* skill
-                    (fn [level]
-                      (math/clamp01 (+ level
-                                       (* constants/learn-rate
-                                          (get citizen* (blueprints/skill->talent skill))
-                                          weight
-                                          (- 1 level)))))))
-          citizen
-          weights))
+  (->> weights
+       (reduce (fn [citizen* [skill weight]]
+                 (update citizen* skill
+                         (fn [level]
+                           (math/clamp01 (+ level
+                                            (* constants/learn-rate
+                                               (get citizen* (blueprints/skill->talent skill))
+                                               weight
+                                               (- 1 level)))))))
+               citizen)))
 
 (defn apply-assignment-effects
   [world citizen-id offer]
@@ -36,44 +36,43 @@
         productivity-factor (productivity citizen (:offerable/skill-productivity-weights offerable))
         world (update-in world [:world/citizens citizen-id]
                          grow-skills (:offerable/skill-productivity-weights offerable))]
-    (reduce
-      (fn [world* [direction target _ :as effect]]
-        (let [amount (blueprints/resolve-effect-amount offer effect)]
-          (case direction
-            :effect.direction/from-citizen
-            (case target
-              :resource/time world*
-              :resource/money (world/update-citizen-savings world* citizen-id (- amount))
-              world*)
-            :effect.direction/to-citizen
-            (cond
-              (= :resource/money target)
-              (world/update-citizen-savings world* citizen-id amount)
-              (contains? #{:citizen/physical-stress :citizen/mental-stress
-                           :citizen/skill.intellect :citizen/skill.fitness :citizen/skill.social} target)
-              (update-in world* [:world/citizens citizen-id target]
-                         (fn [value] (math/clamp01 (+ value amount))))
-              (= :resource/food target)
-              (world/update-citizen-stock world* citizen-id target +
-                                          (* amount productivity-factor))
-              :else
-              world*)
-            :effect.direction/from-actor
-            (if (= :resource/money target)
-              (world/update-actor-money world* (:offer/owner-id offer) (- amount))
-              (world/update-actor-stock world* (:offer/owner-id offer) target - amount))
-            :effect.direction/to-actor
-            (if (= :resource/money target)
-              (world/update-actor-money world* (:offer/owner-id offer) amount)
-              (world/update-actor-stock world* (:offer/owner-id offer) target +
-                                        (* amount productivity-factor)))
-            :effect.direction/from-self
-            (world/update-improvement-stock world* (:offer/improvement-id offer) target - amount)
-            :effect.direction/to-self
-            (world/update-improvement-stock world* (:offer/improvement-id offer) target +
-                                            (* amount productivity-factor)))))
-      world
-      (:offerable/effects offerable))))
+    (->> (:offerable/effects offerable)
+         (reduce (fn [world* [direction target _ :as effect]]
+                   (let [amount (blueprints/resolve-effect-amount offer effect)]
+                     (case direction
+                       :effect.direction/from-citizen
+                       (case target
+                         :resource/time world*
+                         :resource/money (world/update-citizen-savings world* citizen-id (- amount))
+                         world*)
+                       :effect.direction/to-citizen
+                       (cond
+                         (= :resource/money target)
+                         (world/update-citizen-savings world* citizen-id amount)
+                         (contains? #{:citizen/physical-stress :citizen/mental-stress
+                                      :citizen/skill.intellect :citizen/skill.fitness :citizen/skill.social} target)
+                         (update-in world* [:world/citizens citizen-id target]
+                                    (fn [value] (math/clamp01 (+ value amount))))
+                         (= :resource/food target)
+                         (world/update-citizen-stock world* citizen-id target +
+                                                     (* amount productivity-factor))
+                         :else
+                         world*)
+                       :effect.direction/from-actor
+                       (if (= :resource/money target)
+                         (world/update-actor-money world* (:offer/owner-id offer) (- amount))
+                         (world/update-actor-stock world* (:offer/owner-id offer) target - amount))
+                       :effect.direction/to-actor
+                       (if (= :resource/money target)
+                         (world/update-actor-money world* (:offer/owner-id offer) amount)
+                         (world/update-actor-stock world* (:offer/owner-id offer) target +
+                                                   (* amount productivity-factor)))
+                       :effect.direction/from-self
+                       (world/update-improvement-stock world* (:offer/improvement-id offer) target - amount)
+                       :effect.direction/to-self
+                       (world/update-improvement-stock world* (:offer/improvement-id offer) target +
+                                                       (* amount productivity-factor)))))
+                 world))))
 
 (defn offer-effective-capacity
   "Blueprint capacity, further limited by the improvement's stocks; nil when unlimited"
@@ -174,12 +173,12 @@
                        (map (fn [citizen-id]
                               (:allocate/citizen-money-cost (offers-by-id (allocations citizen-id)))))
                        (reduce + 0.0))]
-    (-> (reduce (fn [world* [citizen-id offer-id]]
-                  (if offer-id
-                    (apply-assignment-effects world* citizen-id (offers-by-id offer-id))
-                    world*))
-                world
-                allocations)
+    (-> (->> allocations
+             (reduce (fn [world* [citizen-id offer-id]]
+                       (if offer-id
+                         (apply-assignment-effects world* citizen-id (offers-by-id offer-id))
+                         world*))
+                     world))
         (as-> world*
           (reduce (fn [memo [offer-id offer]]
                     (let [capacity (:offerable/capacity (blueprints/offerables (:offer/type offer)))
