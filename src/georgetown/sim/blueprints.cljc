@@ -90,7 +90,8 @@
                                         :citizen/preference.intellectual-activity 0.1}
            :offerable/capacity 2
            :offerable/time-shifts #{:time-shift/morning
-                                    :time-shift/afternoon}
+                                    :time-shift/afternoon
+                                    :time-shift/evening}
            :offerable/skill-productivity-weights {:citizen/skill.intellect 0.1
                                                   :citizen/skill.fitness 0.8
                                                   :citizen/skill.social 0.1}
