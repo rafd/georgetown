@@ -393,3 +393,55 @@
                       :tender/fill-amount 0}]}
 
   nil)
+
+(defn affordable-units
+  [savings wanted clearing-price]
+  (cond
+    (nil? clearing-price) 0
+    (zero? clearing-price) wanted
+    :else (min wanted (long (Math/floor (/ savings clearing-price))))))
+
+(defn clear-market
+  "Two passes: pass 1 sets the clearing price; citizens buy only the units they
+  can afford at it; pass 2, at the reduced demand, determines which suppliers sell."
+  [resource citizens tenders demand-fn]
+  (let [demand (->> citizens
+                    (map demand-fn)
+                    (reduce + 0))
+        total-savings (->> citizens
+                           (map :citizen/savings)
+                           (reduce + 0.0))
+        {clearing-price :market/clearing-unit-price}
+        (market resource demand
+                :resource/money total-savings
+                tenders)
+        orders (->> citizens
+                    (map (fn [citizen]
+                           {:citizen citizen
+                            :units (affordable-units (:citizen/savings citizen)
+                                                     (demand-fn citizen)
+                                                     clearing-price)}))
+                    (filter (fn [order]
+                              (pos? (:units order)))))
+        buyers (map :citizen orders)
+        {demand-filled :market/demand-filled
+         supply-consumed :market/supply-consumed
+         final-tenders :market/tenders}
+        (market resource (->> orders
+                              (map :units)
+                              (reduce + 0))
+                :resource/money (->> buyers
+                                     (map :citizen/savings)
+                                     (reduce + 0.0))
+                tenders)]
+    {:clearing-price clearing-price
+     :demand demand
+     :orders orders
+     :buyers buyers
+     :demand-filled demand-filled
+     :supply-consumed supply-consumed
+     :final-tenders final-tenders
+     :available-supply (->> tenders
+                            (map (fn [tender]
+                                   (second (:tender/supply tender))))
+                            (reduce + 0))}))

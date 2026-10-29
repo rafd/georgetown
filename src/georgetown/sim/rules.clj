@@ -5,8 +5,9 @@
     [georgetown.sim.rules.actors.oligarch :as rules.actors.oligarch]
     [georgetown.sim.rules.allocation :as rules.allocation]
     [georgetown.sim.rules.citizens :as rules.citizens]
-    [georgetown.sim.rules.market :as rules.market]
+    [georgetown.sim.rules.food-market :as rules.food-market]
     [georgetown.sim.rules.money :as rules.money]
+    [georgetown.sim.rules.shelter-market :as rules.shelter-market]
     [georgetown.sim.rules.stats :as rules.stats]))
 
 ;; declaration order breaks ties
@@ -14,7 +15,8 @@
 (def all-rules
   (vec
    (concat
-    rules.market/rules
+    rules.food-market/rules
+    rules.shelter-market/rules
     rules.citizens/eating-rules
     rules.allocation/rules
     rules.citizens/rules
