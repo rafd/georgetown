@@ -6,9 +6,9 @@
 
 (defn loan-payments
   {:rule/description "Nightly, actors make payments on their loans"
-   :rule/inputs #{:world/shift :world/loans}
-   :rule/outputs #{:world/txs :world/events :world/actor-debt-deltas}}
-  [{:world/keys [shift loans]}]
+   :rule/inputs #{:world/shift :world/loans :world/actors}
+   :rule/outputs #{:world/txs :world/events :world/actors}}
+  [{:world/keys [shift loans] :as world}]
   (let [payments (when (= :time-shift/night shift)
                    ;; loan payments are daily, so only charge on the night tick
                    (->> loans
@@ -34,35 +34,11 @@
                                  :event/visibility :visibility/limited
                                  :event/visibility-actor-ids #{(:loan/owner-id loan)}
                                  :event/render ["You paid off a loan"]})))
-     :world/actor-debt-deltas (->> payments
-                                   (reduce (fn [memo {:keys [loan payment-amount]}]
-                                             (update memo (:loan/owner-id loan)
-                                                     (fnil + 0) (- payment-amount)))
-                                           {}))}))
-
-(defn deed-taxes
-  {:rule/description "Oligarchs pay taxes on their deeds"
-   :rule/inputs #{:world/deed-rates :world/actors}
-   :rule/outputs #{:world/actor-tax-deltas}}
-  [{:world/keys [deed-rates] :as world}]
-  (let [oligarchs (world/oligarchs world)]
-    {:world/actor-tax-deltas (->> deed-rates
-                                  (filter (fn [[owner-id _rate _deed-id]]
-                                            (contains? oligarchs owner-id)))
-                                  (reduce (fn [memo [owner-id rate _deed-id]]
-                                            (update memo owner-id (fnil + 0) (- rate)))
-                                          {}))}))
-
-(defn apply-actor-charges
-  {:rule/description "Loan payments and taxes come out of actor balances"
-   :rule/inputs #{:world/actors :world/actor-debt-deltas :world/actor-tax-deltas}
-   :rule/outputs #{:world/actors}}
-  [{:world/keys [actor-debt-deltas actor-tax-deltas] :as world}]
-  (-> (reduce (fn [memo [actor-id amount]]
-                (world/update-actor-money memo actor-id amount))
-              world
-              (merge-with + actor-debt-deltas actor-tax-deltas))
-      (select-keys [:world/actors])))
+     :world/actors (->> payments
+                        (reduce (fn [memo {:keys [loan payment-amount]}]
+                                  (world/update-actor-money memo (:loan/owner-id loan) (- payment-amount)))
+                                world)
+                        :world/actors)}))
 
 (defn interest-demurrage-rate [ratio]
   ;; to prevent hoarding / incentive cash spending, money loses value over time
@@ -196,9 +172,7 @@
                                                 " went bankrupt"]})))}))
 
 (def charge-rules
-  [#'loan-payments
-   #'deed-taxes
-   #'apply-actor-charges])
+  [#'loan-payments])
 
 (def settlement-rules
   [#'demurrage

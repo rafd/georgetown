@@ -3,6 +3,25 @@
     [georgetown.sim.constants :as constants]
     [georgetown.sim.world :as world]))
 
+(defn deed-taxes
+  {:rule/description "Oligarchs pay taxes on their deeds"
+   :rule/inputs #{:world/deed-rates :world/actors}
+   :rule/outputs #{:world/actors :world/actor-tax-deltas}}
+  [{:world/keys [deed-rates] :as world}]
+  (let [oligarchs (world/oligarchs world)
+        actor-tax-deltas (->> deed-rates
+                              (filter (fn [[owner-id _rate _deed-id]]
+                                        (contains? oligarchs owner-id)))
+                              (reduce (fn [memo [owner-id rate _deed-id]]
+                                        (update memo owner-id (fnil + 0) (- rate)))
+                                      {}))]
+    {:world/actors (->> actor-tax-deltas
+                        (reduce (fn [memo [actor-id amount]]
+                                  (world/update-actor-money memo actor-id amount))
+                                world)
+                        :world/actors)
+     :world/actor-tax-deltas actor-tax-deltas}))
+
 (defn citizens-dividend
   {:rule/description "Tax revenue and helicopter money go to citizens per capita"
    :rule/inputs #{:world/actor-tax-deltas :world/citizens :world/actors}
@@ -48,4 +67,5 @@
                       :world/public-stats]))))
 
 (def rules
-  [#'citizens-dividend])
+  [#'deed-taxes
+   #'citizens-dividend])
