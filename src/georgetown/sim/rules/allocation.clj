@@ -111,27 +111,41 @@
                  citizen-id)))
        set))
 
-(defn allocation
+(defn actor-budgets
+  [actors]
+  (->> actors
+       (map (fn [[actor-id actor]]
+              [actor-id
+               (max 0 (:actor/money-balance actor))]))
+       (into {})))
+
+(defn housed-citizen-ids
+  [shift-allocations shift-offers]
+  (->> shift-allocations
+       (keep (fn [[citizen-id offer-id]]
+               (when (some->> offer-id
+                              shift-offers
+                              blueprints/shelter-offer?)
+                 citizen-id)))
+       set))
+
+(defn shift-allocation
   {:rule/description "Citizens are assigned to time offers (jobs, leisure and, at night, shelter) for the shift"
-   :rule/inputs #{:world/shift :world/offers :world/food-market-stats
-                  :world/previous-public-stats}
-   :rule/mutates #{:world/citizens :world/actors :world/improvements :world/utilizations
-                   :world/shelter-market-stats}
-   :rule/outputs #{:world/public-stats :world/unhoused-citizen-ids}}
+   :rule/inputs #{:world/shift :world/offers :world/citizens :world/actors :world/improvements
+                  :world/food-market-stats :world/shelter-market-stats :world/previous-public-stats}
+   :rule/mutates #{:world/utilizations}
+   :rule/outputs #{:world/shift-offers :world/shift-allocations :world/unhoused-citizen-ids
+                   :world/public-stats}}
   [world]
   (let [night? (= :time-shift/night (:world/shift world))
         time-offers (shift-time-offers world)
-        actor-budgets (->> (:world/actors world)
-                           (map (fn [[actor-id actor]]
-                                  [actor-id
-                                   (max 0 (:actor/money-balance actor))]))
-                           (into {}))
+        budgets (actor-budgets (:world/actors world))
         prices {:food-price (get-in world [:world/food-market-stats :clearing-price])
                 :shelter-price (get-in world [:world/shelter-market-stats :clearing-price])}
         allocations (allocate/allocate-shift
                       {:allocate.in/citizens (vals (:world/citizens world))
                        :allocate.in/offers time-offers
-                       :allocate.in/actor-budgets actor-budgets
+                       :allocate.in/actor-budgets budgets
                        :allocate.in/food-price (:food-price prices)
                        :allocate.in/shelter-price (:shelter-price prices)
                        :allocate.in/idle-stress (if night?
@@ -157,39 +171,60 @@
                                     (when (allocate/job-seeker? citizen prices)
                                       citizen-id)))
                             set)
-        housed-citizen-ids (->> allocations
-                                (keep (fn [[citizen-id offer-id]]
-                                        (when (some->> offer-id
-                                                       offers-by-id
-                                                       blueprints/shelter-offer?)
-                                          citizen-id)))
-                                set)
         unhoused-citizen-ids (if night?
                                (->> (keys (:world/citizens world))
-                                    (remove housed-citizen-ids)
+                                    (remove (housed-citizen-ids allocations offers-by-id))
                                     set)
-                               (previous-unhoused-citizen-ids world))
-        rent-paid (->> housed-citizen-ids
+                               (previous-unhoused-citizen-ids world))]
+    {:world/shift-offers offers-by-id
+     :world/shift-allocations allocations
+     :world/unhoused-citizen-ids unhoused-citizen-ids
+     :world/utilizations (->> offers-by-id
+                              (reduce (fn [memo [offer-id offer]]
+                                        (let [capacity (:offerable/capacity (blueprints/offerables (:offer/type offer)))
+                                              assigned (get assigned-counts offer-id 0)]
+                                          (assoc memo offer-id
+                                                 (double
+                                                   (if capacity
+                                                     (/ assigned capacity)
+                                                     (if (pos? assigned) 1 0))))))
+                                      (:world/utilizations world)))
+     :world/public-stats {:sim.out/employed-count (count employed-citizen-ids)
+                          :sim.out/idle-count (->> allocations
+                                                   vals
+                                                   (filter nil?)
+                                                   count)
+                          :sim.out/job-seeker-count (count job-seeker-ids)
+                          :sim.out/job-seekers-employed-count (count (set/intersection job-seeker-ids
+                                                                                      employed-citizen-ids))
+                          :sim.out/job-openings (allocate/job-openings time-offers budgets)
+                          :sim.out/citizen-states (->> (keys (:world/citizens world))
+                                                       (map (fn [citizen-id]
+                                                              [citizen-id
+                                                               {:citizen-state/unhoused? (contains? unhoused-citizen-ids citizen-id)
+                                                                :citizen-state/last-activity (if-let [offer-id (allocations citizen-id)]
+                                                                                               (:offer/type (offers-by-id offer-id))
+                                                                                               :activity/idle)}]))
+                                                       (into {}))}}))
+
+(defn shift-effects
+  {:rule/description "Assigned offers apply their effects; at night, shelter results update the shelter market and unhoused citizens are stressed"
+   :rule/inputs #{:world/shift :world/shift-offers :world/shift-allocations :world/unhoused-citizen-ids}
+   :rule/mutates #{:world/citizens :world/actors :world/improvements :world/shelter-market-stats}
+   :rule/outputs #{:world/public-stats}}
+  [{:world/keys [shift shift-offers shift-allocations unhoused-citizen-ids] :as world}]
+  (let [night? (= :time-shift/night shift)
+        housed-ids (housed-citizen-ids shift-allocations shift-offers)
+        rent-paid (->> housed-ids
                        (map (fn [citizen-id]
-                              (:allocate/citizen-money-cost (offers-by-id (allocations citizen-id)))))
+                              (:allocate/citizen-money-cost (shift-offers (shift-allocations citizen-id)))))
                        (reduce + 0.0))]
-    (-> (->> allocations
+    (-> (->> shift-allocations
              (reduce (fn [world* [citizen-id offer-id]]
                        (if offer-id
-                         (apply-assignment-effects world* citizen-id (offers-by-id offer-id))
+                         (apply-assignment-effects world* citizen-id (shift-offers offer-id))
                          world*))
                      world))
-        (as-> world*
-          (reduce (fn [memo [offer-id offer]]
-                    (let [capacity (:offerable/capacity (blueprints/offerables (:offer/type offer)))
-                          assigned (get assigned-counts offer-id 0)]
-                      (assoc-in memo [:world/utilizations offer-id]
-                                (double
-                                  (if capacity
-                                    (/ assigned capacity)
-                                    (if (pos? assigned) 1 0))))))
-                  world*
-                  offers-by-id))
         (cond->
           night?
           (-> (as-> world*
@@ -199,44 +234,26 @@
                         world*
                         unhoused-citizen-ids))
               (update :world/shelter-market-stats merge
-                      {:supply (count housed-citizen-ids)
+                      {:supply (count housed-ids)
                        :cost rent-paid
-                       :average-price (if (seq housed-citizen-ids)
-                                        (/ rent-paid (count housed-citizen-ids))
+                       :average-price (if (seq housed-ids)
+                                        (/ rent-paid (count housed-ids))
                                         0.0)
                        :unserved-count (count unhoused-citizen-ids)})))
-        (assoc :world/unhoused-citizen-ids unhoused-citizen-ids)
         (as-> world*
           (assoc world* :world/public-stats
-                 {:sim.out/employed-count (count employed-citizen-ids)
-                  :sim.out/idle-count (->> allocations
-                                           vals
-                                           (filter nil?)
-                                           count)
-                  :sim.out/job-seeker-count (count job-seeker-ids)
-                  :sim.out/job-seekers-employed-count (count (set/intersection job-seeker-ids
-                                                                              employed-citizen-ids))
-                  :sim.out/job-openings (allocate/job-openings time-offers actor-budgets)
-                  :sim.out/unhoused-count (:unserved-count (:world/shelter-market-stats world*))
-                  :sim.out/resources {:resource/shelter (:world/shelter-market-stats world*)}
-                  :sim.out/citizen-states (->> (keys (:world/citizens world))
-                                               (map (fn [citizen-id]
-                                                      [citizen-id
-                                                       {:citizen-state/unhoused? (contains? unhoused-citizen-ids citizen-id)
-                                                        :citizen-state/last-activity (if-let [offer-id (allocations citizen-id)]
-                                                                                       (:offer/type (offers-by-id offer-id))
-                                                                                       :activity/idle)}]))
-                                               (into {}))}))
+                 {:sim.out/unhoused-count (:unserved-count (:world/shelter-market-stats world*))
+                  :sim.out/resources {:resource/shelter (:world/shelter-market-stats world*)}}))
         (select-keys [:world/citizens
                       :world/actors
                       :world/improvements
-                      :world/utilizations
-                      :world/public-stats
                       :world/shelter-market-stats
-                      :world/unhoused-citizen-ids]))))
+                      :world/public-stats]))))
 
 (def rules
-  [#'allocation])
+  [#'shift-allocation
+   #'shift-effects])
+
 
 #_(rcf/enable!)
 
@@ -277,19 +294,19 @@
     "no labour stock: labour-consuming offer is dropped; others keep blueprint capacity"
     (capacities-by-offer-id (world-with-labour 0.0))
     := {:gym-job 1
-        :stroll 10}
+        :stroll 50}
 
     "labour stock limits capacity (0.12 / 0.05 per workout = 2)"
     (capacities-by-offer-id (world-with-labour 0.12))
     := {:workout 2.0
         :gym-job 1
-        :stroll 10}
+        :stroll 50}
 
     "ample labour stock: blueprint capacity wins"
     (capacities-by-offer-id (world-with-labour 100.0))
     := {:workout 15
         :gym-job 1
-        :stroll 10})
+        :stroll 50})
 
   "rental is a night time-offer whose money cost is the rent"
   (let [world {:world/improvements {:house {:improvement/type :improvement.type/house
