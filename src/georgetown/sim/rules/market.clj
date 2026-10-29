@@ -53,32 +53,49 @@
                  :tender/supply [:resource/shelter capacity]
                  :tender/demand [:resource/money (* capacity rent)]})))))
 
+(defn affordable-units
+  [savings wanted clearing-price]
+  (cond
+    (nil? clearing-price) 0
+    (zero? clearing-price) wanted
+    :else (min wanted (long (Math/floor (/ savings clearing-price))))))
+
 (defn clear-market
-  "Two passes: pass 1 sets the clearing price; citizens that cannot afford it
-  go without; pass 2, at the reduced demand, determines which suppliers sell."
-  [resource citizens tenders]
-  (let [population (count citizens)
+  "Two passes: pass 1 sets the clearing price; citizens buy only the units they
+  can afford at it; pass 2, at the reduced demand, determines which suppliers sell."
+  [resource citizens tenders demand-fn]
+  (let [demand (->> citizens
+                    (map demand-fn)
+                    (reduce + 0))
         total-savings (->> citizens
                            (map :citizen/savings)
                            (reduce + 0.0))
         {clearing-price :market/clearing-unit-price}
-        (m/market resource population
+        (m/market resource demand
                   :resource/money total-savings
                   tenders)
-        buyers (if clearing-price
-                 (->> citizens
-                      (filter (fn [citizen]
-                                (>= (:citizen/savings citizen) clearing-price))))
-                 [])
+        orders (->> citizens
+                    (map (fn [citizen]
+                           {:citizen citizen
+                            :units (affordable-units (:citizen/savings citizen)
+                                                     (demand-fn citizen)
+                                                     clearing-price)}))
+                    (filter (fn [order]
+                              (pos? (:units order)))))
+        buyers (map :citizen orders)
         {demand-filled :market/demand-filled
          supply-consumed :market/supply-consumed
          final-tenders :market/tenders}
-        (m/market resource (count buyers)
+        (m/market resource (->> orders
+                                (map :units)
+                                (reduce + 0))
                   :resource/money (->> buyers
                                        (map :citizen/savings)
                                        (reduce + 0.0))
                   tenders)]
     {:clearing-price clearing-price
+     :demand demand
+     :orders orders
      :buyers buyers
      :demand-filled demand-filled
      :supply-consumed supply-consumed
@@ -87,6 +104,23 @@
                             (map (fn [tender]
                                    (second (:tender/supply tender))))
                             (reduce + 0))}))
+
+(defn ration-round-robin
+  "Returns citizen-id -> units; 1 unit per order per round until supply runs out."
+  [orders supply]
+  (loop [queue (into clojure.lang.PersistentQueue/EMPTY (shuffle orders))
+         supply supply
+         allocation {}]
+    (if (or (empty? queue)
+            (not (pos? supply)))
+      allocation
+      (let [{:keys [citizen units] :as order} (peek queue)
+            citizen-id (:citizen/id citizen)
+            allocated (inc (get allocation citizen-id 0))]
+        (recur (cond-> (pop queue)
+                 (< allocated units) (conj order))
+               (dec supply)
+               (assoc allocation citizen-id allocated))))))
 
 (defn offer-utilization
   ;; the tender fill ratio is relative to the stock-limited quantity,
@@ -99,30 +133,37 @@
         0)
       (/ fill-amount capacity))))
 
+(defn citizen-food-wanted
+  [world citizen]
+  (-> (- constants/citizen-food-stock-target
+         (world/citizen-stock-amount world (:citizen/id citizen) :resource/food))
+      Math/floor
+      long
+      (max 0)))
+
 (defn run-food-market
   [world]
   (let [tenders (food-sale-tenders world)
         citizens (->> (:world/citizens world)
                       vals
                       (filter (fn [citizen]
-                                (<= (world/citizen-stock-amount world (:citizen/id citizen) :resource/food) constants/citizen-food-stock-target))))
-        population (count (:world/citizens world))
-        {:keys [clearing-price buyers demand-filled supply-consumed final-tenders available-supply]}
-        (clear-market :resource/food citizens tenders)
-        served-count (long demand-filled)
-        average-price (if (pos? served-count)
+                                (pos? (citizen-food-wanted world citizen)))))
+        {:keys [clearing-price demand orders demand-filled supply-consumed final-tenders available-supply]}
+        (clear-market :resource/food citizens tenders (fn [citizen]
+                                                        (citizen-food-wanted world citizen)))
+        average-price (if (pos? demand-filled)
                         (/ supply-consumed demand-filled)
                         0.0)
-        served-citizens (take served-count (shuffle buyers))]
+        allocation (ration-round-robin orders (long demand-filled))]
     (-> world
         ;; buyers pay the average unit price, so money exactly matches supplier receipts
         (as-> world*
-          (reduce (fn [memo citizen]
+          (reduce (fn [memo [citizen-id units]]
                     (-> memo
-                        (world/update-citizen-savings (:citizen/id citizen) (- average-price))
-                        (world/update-citizen-stock (:citizen/id citizen) :resource/food + 1)))
+                        (world/update-citizen-savings citizen-id (- (* units average-price)))
+                        (world/update-citizen-stock citizen-id :resource/food + units)))
                   world*
-                  served-citizens))
+                  allocation))
         (as-> world*
           (reduce (fn [memo tender]
                     (let [fill-amount (or (:tender/fill-amount tender) 0)
@@ -137,14 +178,16 @@
                   world*
                   final-tenders))
         (assoc :world/food-market-stats
-               {:demand population
-                :affordable-demand (count buyers)
+               {:demand demand
+                :affordable-demand (->> orders
+                                        (map :units)
+                                        (reduce + 0))
                 :available-supply available-supply
                 :supply demand-filled
                 :clearing-price clearing-price
                 :average-price average-price
                 :cost supply-consumed
-                :unserved-count (- (count citizens) served-count)}))))
+                :unserved-count (- (count citizens) (count allocation))}))))
 
 (defn food-market
   {:rule/description "Citizens buy food from actor food-sale offers"
@@ -174,7 +217,7 @@
    (if (= :time-shift/night shift)
      (let [citizens (vals citizens)
            {:keys [clearing-price buyers available-supply]}
-           (clear-market :resource/shelter citizens (housing-tenders world))]
+           (clear-market :resource/shelter citizens (housing-tenders world) (constantly 1))]
        {:demand (count citizens)
         :affordable-demand (count buyers)
         :available-supply available-supply
