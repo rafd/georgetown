@@ -8,8 +8,8 @@
     [georgetown.sim.island :as island]
     [georgetown.sim.stock :as stock]))
 
-;; TODO let's add a transfer function here that guarantees money moves atomically between accounts
-;; register functions
+;; money ----
+
 (defn money-stock-entity
   [actor-entity]
   (->> (:actor/stocks actor-entity)
@@ -17,44 +17,61 @@
                  (= :resource/money (:stock/resource stock))))
        first))
 
-(defn deposit-txs
-  [actor-entity amount]
-  (if-let [stock (money-stock-entity actor-entity)]
-    [[:db/add (:db/id stock) :stock/amount
-      (double (+ (:stock/amount stock) amount))]]
-    [{:db/id (:db/id actor-entity)
-      :actor/stocks [(stock/money-stock amount)]}]))
+(defn actor-entity
+  [db actor-id]
+  (or (datascript/entity @(dat/conn db) [:actor/id actor-id])
+      (throw (ex-info (str "No actor with id " actor-id) {}))))
 
-(defn register-functions!
-  [db]
-  (dat/register-fn! db :fn/withdraw
-    (fn [db actor-id amount]
-      (if-let [actor (datascript/entity db [:actor/id actor-id])]
-        (if (<= amount (or (:stock/amount (money-stock-entity actor)) 0.0))
-          (deposit-txs actor (- amount))
-          (throw (ex-info "Insuffient funds" {})))
-        (throw (ex-info (str "No actor with id " actor-id) {})))))
-  (dat/register-fn! db :fn/deposit
-    (fn [db actor-id amount]
-      (if-let [actor (datascript/entity db [:actor/id actor-id])]
-        (deposit-txs actor amount)
-        (throw (ex-info (str "No actor with id " actor-id) {})))))
-  (dat/register-fn! db :fn/transfer-to-state
-    (fn [db island-id amount]
-      (if-let [state-actor (some->> (datascript/entity db [:island/id island-id])
-                                    :island/actors
-                                    (filter (fn [actor]
-                                              (= :actor.type/state (:actor/type actor))))
-                                    first)]
-        (deposit-txs state-actor amount)
-        (throw (ex-info (str "No state actor on island " island-id) {}))))))
+(defn state-actor-id
+  [db island-id]
+  (or (db-api/q db '[:find ?actor-id .
+                     :in $ ?island-id
+                     :where
+                     [?island :island/id ?island-id]
+                     [?island :island/actors ?actor]
+                     [?actor :actor/type :actor.type/state]
+                     [?actor :actor/id ?actor-id]]
+                island-id)
+      (throw (ex-info (str "No state actor on island " island-id) {}))))
+
+(defn money-balance
+  [db actor-id]
+  (or (:stock/amount (money-stock-entity (actor-entity db actor-id)))
+      0.0))
+
+(defn set-money-balance-txs
+  [db actor-id balance]
+  (let [actor (actor-entity db actor-id)]
+    (if-let [stock (money-stock-entity actor)]
+      [[:db/add (:db/id stock) :stock/amount (double balance)]]
+      [{:db/id (:db/id actor)
+        :actor/stocks [(stock/money-stock balance)]}])))
+
+(defn money-txs
+  ;; operations: [[:deposit actor-id amount] [:withdraw actor-id amount] ...]
+  ;; applied in order against a running balance per actor, so that
+  ;; several operations on the same actor do not overwrite each other
+  [db operations]
+  (->> operations
+       (reduce (fn [balances [operation actor-id amount]]
+                 (let [balance (get balances actor-id (money-balance db actor-id))]
+                   (assoc balances actor-id
+                     (case operation
+                       :deposit
+                       (+ balance amount)
+                       :withdraw
+                       (if (<= amount balance)
+                         (- balance amount)
+                         (throw (ex-info "Insufficient funds"
+                                         {:actor-id actor-id
+                                          :amount amount})))))))
+               {})
+       (mapcat (fn [[actor-id balance]]
+                 (set-money-balance-txs db actor-id balance)))))
 
 (defn create-island! [db]
   (db-api/transact! db
     [(island/generate)]))
-
-(defn initialize! [db]
-  (register-functions! db))
 
 ;; generics ----
 

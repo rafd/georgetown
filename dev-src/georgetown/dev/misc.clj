@@ -1,12 +1,13 @@
 (ns georgetown.dev.misc
   (:require
-    [georgetown.server.db :as db]))
+    [georgetown.server.db :as db]
+    [georgetown.server.state :as s]))
 
 ;; grant all residencies some money
 #_(doseq [actor-id (db/q (db/db) '[:find [?actor-id ...]
                            :where
                            [?actor :actor/id ?actor-id]])]
-    (db/transact! (db/db) [[:fn/deposit actor-id 1000]]))
+    (db/transact! (db/db) (s/money-txs (db/db) [[:deposit actor-id 1000]])))
 
 #_(db/q (db/db) '[:find [(pull ?actor [*]) ...]
         :where

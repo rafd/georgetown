@@ -16,7 +16,6 @@
   ;; delete our version of the dump
   (io/delete-file db/datascript-dump-file true)
   (db/connect!)
-  (s/initialize! (db/db))
   (s/create-island! (db/db))
   nil)
 
@@ -154,7 +153,7 @@
                                                      :island-id island-id
                                                      :email "load@example.com"})]
        (db/transact! tx
-         [[:fn/deposit actor-id 100000000]])
+         (s/money-txs tx [[:deposit actor-id 100000000]]))
        (doseq [[lot-id improvement-type] (map vector lot-ids improvement-types)]
          (develop-lot! {:tx tx
                         :user-id user-id

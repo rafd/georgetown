@@ -22,15 +22,11 @@
                 (into-array CopyOption [StandardCopyOption/ATOMIC_MOVE
                                         StandardCopyOption/REPLACE_EXISTING]))))
 
-;; :db/fn values are functions, so they are not dumped;
-;; re-register them after restore (state/register-functions!)
 (defn dump-datascript!
   [db]
   (->> (datascript/datoms (dat/with-transaction [tx db]
                             @(dat/conn tx))
                           :eavt)
-       (remove (fn [datom]
-                 (= :db/fn (:a datom))))
        (map (fn [datom]
               [(:e datom) (:a datom) (:v datom) (:tx datom)]))
        (write-datascript-dump! datascript-dump-file)))
