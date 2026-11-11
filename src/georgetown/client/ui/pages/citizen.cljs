@@ -76,11 +76,11 @@
          (:blueprint/icon blueprint)
          (:offerable/icon offerable)]))))
 
-(defn day-state-count-cell
-  [day-states state-key]
+(defn day-tag-count-cell
+  [day-states tag]
   (let [ticks (->> day-states
                    (filter (fn [[_epoch tick-state]]
-                             (get tick-state state-key)))
+                             (contains? (set (:citizen-state/tags tick-state)) tag)))
                    count)]
     [:td {:tw "text-center text-xs font-bold text-red-600"}
      (when (pos? ticks)
@@ -138,8 +138,8 @@
                [:td {:tw "text-right tabular-nums"}
                 (some-> (:citizen-state/food (second (last day-states)))
                         (ui/format 1))]
-               [day-state-count-cell day-states :citizen-state/hungry?]
-               [day-state-count-cell day-states :citizen-state/unhoused?]]))]]])]))
+               [day-tag-count-cell day-states :citizen.tag/hungry]
+               [day-tag-count-cell day-states :citizen.tag/unhoused]]))]]])]))
 
 (defn citizen-state-history-view
   [citizen-id state-key label]

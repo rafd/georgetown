@@ -3,22 +3,33 @@
     [bloom.commons.uuid :as uuid]
     [georgetown.sim.citizen :as citizen]
     [georgetown.sim.schema :as schema]
-    [georgetown.sim.terrain :as terrain]
-    [georgetown.sim.world :as world]))
+    [georgetown.sim.stock :as stock]
+    [georgetown.sim.terrain :as terrain]))
+
+(def market-resources
+  [:resource/food
+   :resource/shelter
+   :resource/labour])
+
+(defn market [resource]
+  {:market/id (uuid/random)
+   :market/resource resource
+   :market/stats {}})
 
 (defn generate
   ([seed]
    {:island/id (uuid/random)
     :island/actors [{:actor/id (uuid/random)
                      :actor/type :actor.type/homesteader
-                     :actor/stocks [(world/money-stock 0)]}
+                     :actor/stocks [(stock/money-stock 0)]}
                     {:actor/id (uuid/random)
                      :actor/type :actor.type/state
-                     :actor/stocks [(world/money-stock 10000)]}
-                    ;; no :user/actors ref, so a bot
+                     :actor/stocks [(stock/money-stock 10000)]}
                     {:actor/id (uuid/random)
                      :actor/type :actor.type/oligarch
-                     :actor/stocks [(world/money-stock 0)]}]
+                     :actor/bot? true
+                     :actor/stocks [(stock/money-stock 0)]}]
+    :island/markets (mapv market market-resources)
     :island/epoch 0
     :island/joy 0
     :island/seed seed

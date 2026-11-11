@@ -1,0 +1,167 @@
+(ns georgetown.sim.rules.game.shift-effects
+  (:require
+    [datascript.core :as d]
+    [georgetown.sim.blueprints :as blueprints]
+    [georgetown.sim.constants :as constants]
+    [georgetown.sim.rules.engine :as tr]
+    [georgetown.sim.rules.util.stocks :as stocks]
+    [georgetown.sim.util.math :as math]))
+
+;; each citizen's :citizen/offer is the time offer that shift-allocation assigned for this shift
+
+(defn active-offer? [db offer-eid]
+  (blueprints/offer-active? (d/entity db offer-eid)))
+
+(defn productivity [citizen weights]
+  (if (seq weights)
+    (->> weights
+         (map (fn [[skill weight]]
+                (* (get citizen skill 0.0) weight)))
+         (reduce +))
+    1.0))
+
+(defn stock-change
+  "[holder-kind resource signed-amount], or nil for effects that change no stock (time, shelter, citizen attributes)"
+  [offer productivity-factor [direction target _amount :as effect]]
+  (let [amount (blueprints/resolve-effect-amount offer effect)
+        produced-amount (if (= :resource/money target)
+                          amount
+                          (* amount productivity-factor))]
+    (case direction
+      :effect.direction/from-citizen
+      (when (= :resource/money target)
+        [:citizen target (- amount)])
+
+      :effect.direction/to-citizen
+      (cond
+        (= :resource/money target)
+        [:citizen target amount]
+
+        (= :resource/food target)
+        [:citizen target produced-amount])
+
+      :effect.direction/from-actor
+      [:actor target (- amount)]
+
+      :effect.direction/to-actor
+      [:actor target produced-amount]
+
+      :effect.direction/from-self
+      [:improvement target (- amount)]
+
+      :effect.direction/to-self
+      [:improvement target produced-amount])))
+
+(defn stock-changes
+  "[holder stocks-attr resource amount] per changed stock"
+  [db citizen-eid actor-eid improvement-eid offer-eid]
+  (let [offer (d/entity db offer-eid)
+        offerable (blueprints/offerables (:offer/type offer))
+        productivity-factor (productivity (d/entity db citizen-eid)
+                                          (:offerable/skill-productivity-weights offerable))
+        holders {:citizen [citizen-eid :citizen/stocks]
+                 :actor [actor-eid :actor/stocks]
+                 :improvement [improvement-eid :improvement/stocks]}]
+    (->> (:offerable/effects offerable)
+         (keep (fn [effect]
+                 (stock-change offer productivity-factor effect)))
+         ;; summed, as query results are sets
+         (reduce (fn [memo [holder-kind resource amount]]
+                   (update memo (conj (holders holder-kind) resource) (fnil + 0) amount))
+                 {})
+         (map (fn [[[holder stocks-attr resource] amount]]
+                [holder stocks-attr resource amount])))))
+
+(tr/defrule stock-effects
+  "Assigned offers move money and goods between the citizen, the offer's owner and its improvement"
+  :what
+  [?citizen :citizen/offer ?offer]
+  [(active-offer? $ ?offer)]
+  [?improvement :improvement/offers ?offer]
+  [?lot :lot/improvement ?improvement]
+  [?lot :lot/deed ?deed]
+  [?actor :actor/deeds ?deed]
+  [(stock-changes $ ?citizen ?actor ?improvement ?offer) [[?holder ?stocks-attr ?resource ?amount] ...]]
+  :then
+  (stocks/add ?holder ?stocks-attr ?resource ?amount))
+
+(defn grown-skill-level
+  [{:keys [level talent weight]}]
+  (math/clamp01 (+ level
+                   (* constants/learn-rate
+                      talent
+                      weight
+                      (- 1 level)))))
+
+(defn attribute-changes
+  "[attribute value] per changed citizen attribute: skills grow with practice, then the offer's stress and skill effects apply"
+  [db citizen-eid offer-eid]
+  (let [citizen (d/entity db citizen-eid)
+        offer (d/entity db offer-eid)
+        offerable (blueprints/offerables (:offer/type offer))
+        grown-skills (->> (:offerable/skill-productivity-weights offerable)
+                          (map (fn [[skill weight]]
+                                 [skill (grown-skill-level {:level (get citizen skill)
+                                                            :talent (get citizen (blueprints/skill->talent skill))
+                                                            :weight weight})]))
+                          (into {}))]
+    (->> (:offerable/effects offerable)
+         (filter (fn [[direction target _amount]]
+                   (and (= :effect.direction/to-citizen direction)
+                        (contains? blueprints/citizen-attributes target))))
+         (reduce (fn [memo [_direction target _amount :as effect]]
+                   (assoc memo target (math/clamp01 (+ (get memo target (get citizen target))
+                                                       (blueprints/resolve-effect-amount offer effect)))))
+                 grown-skills)
+         vec)))
+
+(defn attribute-tx
+  [citizen-eid attribute value]
+  [:db/add citizen-eid attribute value])
+
+;; after stock-effects, whose productivity uses the skills from before this shift's growth
+(tr/defrule attribute-effects
+  "Assigned offers change the citizen's stress, and train their skills"
+  :what
+  [?citizen :citizen/offer ?offer]
+  [(active-offer? $ ?offer)]
+  [(attribute-changes $ ?citizen ?offer) [[?attribute ?value] ...]]
+  :then
+  (attribute-tx ?citizen ?attribute ?value))
+
+(defn shelter-rental-results
+  [db]
+  (let [rents (->> (d/q '[:find ?citizen ?offer
+                          :where
+                          [?citizen :citizen/offer ?offer]]
+                        db)
+                   (map (fn [[_citizen-eid offer-eid]]
+                          (d/entity db offer-eid)))
+                   (filter (fn [offer]
+                             (and (blueprints/offer-active? offer)
+                                  (blueprints/shelter-offer? offer))))
+                   (map (fn [offer]
+                          (blueprints/effect-sum offer :effect.direction/from-citizen :resource/money))))
+        rent-paid (reduce + 0.0 rents)]
+    {:supply (count rents)
+     :cost rent-paid
+     :average-price (if (seq rents)
+                      (/ rent-paid (count rents))
+                      0.0)
+     :unserved-count (or (d/q '[:find (count ?citizen) .
+                               :where
+                               [?citizen :citizen/tags :citizen.tag/unhoused]]
+                             db)
+                         0)}))
+
+(tr/defrule shelter-results
+  "At night, who rented and what they paid complete the shelter market stats"
+  :what
+  [?island :island/epoch ?epoch]
+  [(constants/epoch->shift ?epoch) ?shift]
+  [(= :time-shift/night ?shift)]
+  [?market :market/resource :resource/shelter]
+  [?market :market/stats ?stats]
+  [(shelter-rental-results $) ?results]
+  :then
+  [:db/add ?market :market/stats (merge ?stats ?results)])

@@ -41,6 +41,7 @@
                  {:island/actors
                           [:actor/id
                            :actor/type
+                           :actor/bankrupt?
                            {:user/_actors [:user/id]}]}
                  {:island/citizens [*]}
                  {:island/lots
@@ -115,7 +116,8 @@
             [?user :user/id ?user-id]
             [?island :island/id ?island-id]
             [?island :island/actors ?actor]
-            [?user :user/actors ?actor]]
+            [?user :user/actors ?actor]
+            (not [?actor :actor/bankrupt? true])]
             user-id
             island-id)
       (as-> actor

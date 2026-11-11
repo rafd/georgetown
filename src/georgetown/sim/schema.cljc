@@ -4,10 +4,10 @@
     [malli.registry :as malli-registry]
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.names :as names]
+    [georgetown.sim.stock :as stock]
     [georgetown.sim.time :as time]
     [georgetown.sim.types :as types]
-    [georgetown.sim.util.math :as math]
-    [georgetown.sim.world :as world]))
+    [georgetown.sim.util.math :as math]))
 
 (def Email
   [:re #"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"])
@@ -22,14 +22,18 @@
     :island/public-stats {}
     :island/joy {:dat/type :db.type/long
                  :dat/spec types/PosInt}
+    ;; this tick's demurrage rate
+    :island/stabilization-rate {:dat/type :db.type/float}
     :island/actors {:dat/rel [:dat.rel/many :entity/actor :actor/id]
                     :dat/component? true}
     :island/citizens {:dat/rel [:dat.rel/many :entity/citizen :citizen/id]
-                  :dat/component? true}
+                      :dat/component? true}
     :island/lots {:dat/rel [:dat.rel/many :entity/lot :lot/id]
                   :dat/component? true}
     :island/events {:dat/rel [:dat.rel/many :entity/event :event/id]
                     :dat/component? true}
+    :island/markets {:dat/rel [:dat.rel/many :entity/market :market/id]
+                     :dat/component? true}
     ;; number of ticks since start
     ;; 4 ticks per day
     :island/epoch {:dat/type :db.type/long
@@ -50,6 +54,9 @@
                :dat/unique :dat.unique/identity}
     :actor/type {:dat/type :db.type/keyword
                  :dat/spec [:enum :actor.type/homesteader :actor.type/state :actor.type/oligarch]}
+    :actor/bot? {:dat/type :db.type/boolean}
+    ;; bankrupt actors stay on the island, but can no longer act; their user may join again
+    :actor/bankrupt? {:dat/type :db.type/boolean}
     :actor/private-stats {}
     :actor/stocks {:dat/rel [:dat.rel/many :entity/stock :stock/id]
                    :dat/component? true}
@@ -75,12 +82,20 @@
                                   :dat/spec [:int {:min 0}]
                                   ::generator-immigrant (fn [] 0)
                                   ::generator-baby (fn [] 0)}
+        ;; set and cleared by rules, eg. :citizen.tag/hungry
+        :citizen/tags {:dat/type :db.type/keyword
+                       :dat/cardinality :dat.cardinality/many}
+        ;; the time offer assigned for the current shift; absent when idle
+        :citizen/offer {:dat/rel [:dat.rel/one :entity/offer :offer/id]}
+        ;; food units bought at this tick's food market; cleared at the end of the tick
+        :citizen/food-order {:dat/type :db.type/float
+                             :dat/spec [:double {:min 0}]}
         :citizen/stocks {:dat/rel [:dat.rel/many :entity/stock :stock/id]
                          :dat/component? true
                          ::generator-immigrant (fn []
-                                                 [(world/money-stock (* 1200.0 (math/beta 5 5)))])
+                                                 [(stock/money-stock (* 1200.0 (math/beta 5 5)))])
                          ::generator-baby (fn []
-                                            [(world/money-stock 0.0)])}}
+                                            [(stock/money-stock 0.0)])}}
        (into (for [k [;; citizens have different 'preferences' with regards to how they can spend their time
                       ;; preferences range from 0.0 to 1.0, and start around 0.5
                       ;; preferences are set at birth/immigration
@@ -113,6 +128,14 @@
                    :dat/spec [:double {:min 0 :max 1}]
                    ::generator-immigrant (fn [] (math/beta 5 5))
                    ::generator-baby (fn [] 0.1)}])))
+
+   ;; one per resource; stats of the last clearing (shelter clears nightly)
+   :entity/market
+   {:market/id {:dat/type :db.type/uuid
+                :dat/unique :dat.unique/identity}
+    :market/resource {:dat/type :db.type/keyword
+                      :dat/spec types/Resource}
+    :market/stats {}}
 
    :entity/event
    {:event/id {:dat/type :db.type/uuid
@@ -190,6 +213,9 @@
                    :dat/spec types/NonNegInt}
     :offer/utilization {:dat/type :db.type/float
                         :dat/spec [:double {:min 0 :max 1}]}
+    ;; food units sold at this tick's food market; cleared at the end of the tick
+    :offer/fill {:dat/type :db.type/float
+                 :dat/spec [:double {:min 0}]}
     }})
 
 (malli-registry/set-default-registry!

@@ -7,6 +7,10 @@
     [georgetown.client.ui.table :as table]
     [georgetown.sim.time :as time]))
 
+(defn tagged?
+  [citizen tag]
+  (contains? (set (:citizen/tags citizen)) tag))
+
 (def columns
   [{:column/key :column/citizen
     :column/label "Citizen"
@@ -65,18 +69,18 @@
     :column/alignment :alignment/center
     :column/class "text-xs font-bold text-red-600"
     :column/value (fn [row]
-                    (:citizen-state/hungry? (:citizen-state row)))
+                    (tagged? (:citizen row) :citizen.tag/hungry))
     :column/render (fn [row]
-                     (when (:citizen-state/hungry? (:citizen-state row))
+                     (when (tagged? (:citizen row) :citizen.tag/hungry)
                        "HUNGRY"))}
    {:column/key :column/unhoused
     :column/label "Unhoused?"
     :column/alignment :alignment/center
     :column/class "text-xs font-bold text-red-600"
     :column/value (fn [row]
-                    (:citizen-state/unhoused? (:citizen-state row)))
+                    (tagged? (:citizen row) :citizen.tag/unhoused))
     :column/render (fn [row]
-                     (when (:citizen-state/unhoused? (:citizen-state row))
+                     (when (tagged? (:citizen row) :citizen.tag/unhoused)
                        "UNHOUSED"))}
    {:column/key :column/activity
     :column/label "Activity"

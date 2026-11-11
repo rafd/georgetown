@@ -14,6 +14,13 @@
               (into {}))
          :citizen/id (uuid/random)))
 
+;; money and food read stocks keyed by resource, as in world snapshots
+(defn money [citizen]
+  (get-in citizen [:citizen/stocks :resource/money :stock/amount] 0.0))
+
+(defn food [citizen]
+  (get-in citizen [:citizen/stocks :resource/food :stock/amount] 0.0))
+
 (defn age-in-years [citizen]
   (time/ticks->years (:citizen/age-ticks citizen)))
 

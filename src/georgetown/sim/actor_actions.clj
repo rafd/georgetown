@@ -4,7 +4,8 @@
     [event.render :as-alias render]
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.debt :as debt]
-    [georgetown.sim.world :as world]))
+    [georgetown.sim.rules.util.events :as events]
+    [georgetown.sim.rules.util.stocks :as stocks]))
 
 (defn deed-txs
   [{:keys [actor-id lot-id rate epoch]}]
@@ -38,41 +39,30 @@
   [offer-id amount]
   [:db/add [:offer/id offer-id] :offer/amount amount])
 
-(defn add-txs [world txs]
-  (update world :world/txs (fnil into []) txs))
-
-(defn add-events [world events]
-  (update world :world/events (fnil into []) events))
-
-(defn claim-and-build
-  [world {:keys [actor-id lot-id improvement-type offer-amounts]}]
-  (let [price (:blueprint/price (blueprints/blueprints improvement-type))
-        lot (get-in world [:world/free-lots lot-id])]
-    (-> world
-        (update :world/free-lots dissoc lot-id)
-        (world/update-actor-money actor-id (- price))
-        (world/update-actor-money (world/state-actor-id world) price)
-        (add-txs (conj (deed-txs {:actor-id actor-id
-                                  :lot-id lot-id
-                                  :rate 0
-                                  :epoch (:world/epoch world)})
-                       (improvement-tx {:lot-id lot-id
-                                        :improvement-type improvement-type
-                                        :offer-amounts offer-amounts})))
-        (add-events [{:event/type :event.type/built
-                      :event/source :source/simulation
+(defn claim-and-build-txs
+  [{:keys [actor-id state-actor-id lot-id lot epoch improvement-type offer-amounts]}]
+  (let [price (:blueprint/price (blueprints/blueprints improvement-type))]
+    (concat
+      [(stocks/add [:actor/id actor-id] :actor/stocks :resource/money (- price))
+       (stocks/add [:actor/id state-actor-id] :actor/stocks :resource/money price)]
+      (deed-txs {:actor-id actor-id
+                 :lot-id lot-id
+                 :rate 0
+                 :epoch epoch})
+      [(improvement-tx {:lot-id lot-id
+                        :improvement-type improvement-type
+                        :offer-amounts offer-amounts})
+       (events/event {:event/type :event.type/built
                       :event/render [[::render/actor {:actor-id actor-id}]
                                      " built "
                                      [::render/improvement {:improvement-type improvement-type}]
                                      " on " [::render/lot {:lot-id lot-id
                                                            :lot-x (:lot/x lot)
-                                                           :lot-y (:lot/y lot)}]]}]))))
+                                                           :lot-y (:lot/y lot)}]]})])))
 
-(defn borrow
-  [world actor-id]
-  (let [loan (debt/next-potential-loan (get-in world [:world/actors actor-id :actor/loan-count] 0))]
-    (-> world
-        (world/update-actor-money actor-id (:loan/amount loan))
-        (update-in [:world/actors actor-id :actor/loan-count] (fnil inc 0))
-        (add-txs [{:actor/id actor-id
-                   :actor/loans [(assoc loan :loan/id (uuid/random))]}]))))
+(defn borrow-txs
+  [actor-id loan-count]
+  (let [loan (debt/next-potential-loan loan-count)]
+    [(stocks/add [:actor/id actor-id] :actor/stocks :resource/money (:loan/amount loan))
+     {:actor/id actor-id
+      :actor/loans [(assoc loan :loan/id (uuid/random))]}]))

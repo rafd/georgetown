@@ -19,6 +19,7 @@
         [:div {:tw "absolute top-0 right-0"}
          (->> (:island/actors island)
               (filter :user/_actors)
+              (remove :actor/bankrupt?)
               count)
          "👑"]
         [:div {:tw "absolute bottom-0 right-0"}

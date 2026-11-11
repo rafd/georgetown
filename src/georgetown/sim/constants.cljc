@@ -25,7 +25,6 @@
 (def birth-chance-per-citizen-per-tick (/ 1.0 (* 25 time/ticks-per-year)))
 (def citizen-immigration-chance (/ 1 100))
 (def max-emigration-chance (/ 1 100))
-(def money-supply-target-per-citizen 0)
 (def citizens-dividend-rate 0.005)
 (def event-retention-ticks (* 2 time/ticks-per-year))
 

@@ -1,0 +1,219 @@
+(ns georgetown.sim.rules.util.view
+  (:require
+    [datascript.core :as d]
+    [hyperfiddle.rcf :as rcf]
+    [georgetown.sim.blueprints :as blueprints]
+    [georgetown.sim.rules.util.island :as island]
+    [georgetown.sim.schema :as schema]))
+
+;; read-only world snapshots for rule fns that reuse map-based sim logic;
+;; a snapshot holds only the :world/* keys its rule requests, and reading any other key throws
+
+(defn stocks-by-resource [stocks]
+  (->> stocks
+       (map (fn [stock]
+              [(:stock/resource stock) stock]))
+       (into {})))
+
+(def citizen-pattern
+  [:citizen/id
+   :citizen/tags
+   {:citizen/stocks [:stock/id :stock/resource :stock/amount]}
+   {:citizen/offer [:offer/id :offer/type]}])
+
+(def citizen-stress-attributes
+  [:citizen/physical-stress
+   :citizen/mental-stress])
+
+;; preferences, talents and skills
+(def citizen-trait-attributes
+  (->> (keys (:entity/citizen schema/schema))
+       (filter (fn [attribute]
+                 (re-find #"^(preference|talent|skill)\." (name attribute))))
+       sort
+       vec))
+
+(defn citizens [db pattern]
+  (->> (d/q '[:find [(pull ?citizen pattern) ...]
+              :in $ pattern
+              :where
+              [?citizen :citizen/id _]]
+            db
+            pattern)
+       (map (fn [citizen]
+              [(:citizen/id citizen)
+               (-> citizen
+                   (update :citizen/stocks stocks-by-resource)
+                   (update :citizen/tags set))]))
+       (into {})))
+
+(defn actors [db]
+  (->> (d/q '[:find [(pull ?actor [:actor/id
+                                    :actor/type
+                                    :actor/bot?
+                                    :actor/bankrupt?
+                                    {:actor/loans [:loan/id]}
+                                    {:actor/stocks [:stock/id :stock/resource :stock/amount]}]) ...]
+              :where
+              [?actor :actor/id _]]
+            db)
+       (map (fn [actor]
+              [(:actor/id actor)
+               {:actor/type (:actor/type actor)
+                :actor/bot? (boolean (:actor/bot? actor))
+                :actor/bankrupt? (boolean (:actor/bankrupt? actor))
+                :actor/loan-count (count (:actor/loans actor))
+                :actor/stocks (stocks-by-resource (:actor/stocks actor))}]))
+       (into {})))
+
+(defn improvements [db]
+  (->> (d/q '[:find (pull ?improvement [:improvement/id
+                                         :improvement/type
+                                         {:improvement/offers [:offer/id
+                                                               :offer/type
+                                                               :offer/amount]}
+                                         {:improvement/stocks [:stock/id :stock/resource :stock/amount]}])
+              ?actor-id
+              :where
+              [?lot :lot/improvement ?improvement]
+              [?lot :lot/deed ?deed]
+              [?actor :actor/deeds ?deed]
+              [?actor :actor/id ?actor-id]]
+            db)
+       (map (fn [[improvement actor-id]]
+              [(:improvement/id improvement)
+               {:improvement/type (:improvement/type improvement)
+                :improvement/owner-id actor-id
+                :improvement/offers (:improvement/offers improvement)
+                :improvement/stocks (stocks-by-resource (:improvement/stocks improvement))}]))
+       (into {})))
+
+(defn active-offers [improvements]
+  (->> improvements
+       (mapcat (fn [[improvement-id improvement]]
+                 (->> (:improvement/offers improvement)
+                      (filter blueprints/offer-active?)
+                      (map (fn [offer]
+                             (assoc offer
+                               :offer/improvement-id improvement-id
+                               :offer/owner-id (:improvement/owner-id improvement)
+                               :offer/category (blueprints/offer-category offer)))))))))
+
+(defn utilizations [db]
+  (->> (d/q '[:find ?offer-id ?utilization
+              :where
+              [?offer :offer/utilization ?utilization]
+              [?offer :offer/id ?offer-id]]
+            db)
+       (into {})))
+
+(defn free-lots [db]
+  (->> (d/q '[:find ?lot-id ?x ?y
+              :where
+              [?lot :lot/id ?lot-id]
+              [?lot :lot/x ?x]
+              [?lot :lot/y ?y]
+              [(missing? $ ?lot :lot/deed)]
+              [(missing? $ ?lot :lot/improvement)]]
+            db)
+       (map (fn [[lot-id x y]]
+              [lot-id {:lot/x x
+                       :lot/y y}]))
+       (into {})))
+
+(defn world-value
+  [db world-key improvements]
+  (case world-key
+    :world/epoch (island/epoch db)
+    :world/shift (island/shift db)
+    :world/citizens (citizens db citizen-pattern)
+    :world/citizens-with-traits (citizens db (concat citizen-pattern
+                                                     citizen-stress-attributes
+                                                     citizen-trait-attributes))
+    :world/actors (actors db)
+    :world/improvements @improvements
+    :world/offers (active-offers @improvements)
+    :world/utilizations (utilizations db)
+    :world/free-lots (free-lots db)
+    :world/food-market-stats (island/market-stats db :resource/food)
+    :world/shelter-market-stats (island/market-stats db :resource/shelter)))
+
+(defn strict-lookup
+  [snapshot]
+  (reify clojure.lang.ILookup
+    (valAt [this world-key]
+      (.valAt this world-key nil))
+    (valAt [_ world-key _not-found]
+      (if (contains? snapshot world-key)
+        (get snapshot world-key)
+        (throw (ex-info "World key was not requested"
+                        {:world-key world-key
+                         :requested-keys (set (keys snapshot))}))))))
+
+(defn world
+  [db world-keys]
+  (let [improvements (delay (improvements db))]
+    (->> world-keys
+         (map (fn [world-key]
+                [world-key (world-value db world-key improvements)]))
+         (into {})
+         strict-lookup)))
+
+;; ---- snapshot readers ----
+
+(defn actor-money [actor]
+  (get-in actor [:actor/stocks :resource/money :stock/amount] 0.0))
+
+(defn actor-stock-amount [world actor-id resource]
+  (or (get-in world [:world/actors actor-id :actor/stocks resource :stock/amount])
+      0.0))
+
+(defn improvement-stock-amount [world improvement-id resource]
+  (or (get-in world [:world/improvements improvement-id :improvement/stocks resource :stock/amount])
+      0.0))
+
+(defn offer-stock-limited-uses
+  "How many times an offer can be served from its improvement's stocks (##Inf when it consumes none)"
+  [world offer]
+  (->> (:offerable/effects (blueprints/offerables (:offer/type offer)))
+       (keep (fn [[direction resource _amount]]
+               (when (= :effect.direction/from-self direction)
+                 resource)))
+       distinct
+       (map (fn [resource]
+              (Math/floor
+                (/ (improvement-stock-amount world (:offer/improvement-id offer) resource)
+                   (blueprints/effect-sum offer :effect.direction/from-self resource)))))
+       (reduce min ##Inf)))
+
+(defn citizen-stock-amount [world citizen-id resource]
+  (or (get-in world [:world/citizens citizen-id :citizen/stocks resource :stock/amount])
+      0.0))
+
+(defn actor-ids-of-type [world actor-type]
+  (->> (:world/actors world)
+       (keep (fn [[actor-id actor]]
+               (when (= actor-type (:actor/type actor))
+                 actor-id)))))
+
+(defn oligarchs [world]
+  (->> (:world/actors world)
+       (filter (fn [[_actor-id actor]]
+                 (= :actor.type/oligarch (:actor/type actor))))
+       (into {})))
+
+(defn state-actor-id [world]
+  (first (actor-ids-of-type world :actor.type/state)))
+
+#_(rcf/enable!)
+
+(rcf/tests
+  "a snapshot throws on keys its rule did not request"
+  (let [snapshot (world (d/db-with (d/empty-db) [{:island/epoch 4}]) #{:world/epoch})]
+    (:world/epoch snapshot) := 4
+    (try
+      (:world/citizens snapshot)
+      (catch Exception error
+        (ex-data error)))
+    := {:world-key :world/citizens
+        :requested-keys #{:world/epoch}}))

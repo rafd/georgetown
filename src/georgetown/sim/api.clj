@@ -8,8 +8,8 @@
     [georgetown.sim.actor-actions :as actions]
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.debt :as debt]
-    [georgetown.sim.time :as time]
-    [georgetown.sim.world :as world]))
+    [georgetown.sim.stock :as stock]
+    [georgetown.sim.time :as time]))
 
 (def queries
   [
@@ -24,6 +24,7 @@
                                       :lot/elevation
                                       :lot/moisture]}
                        {:island/actors [:actor/id
+                                        :actor/bankrupt?
                                         {:user/_actors [:user/id]}]}]))}
    {:id :command/create-island!
     :params [:map
@@ -50,7 +51,7 @@
             [{:db/id -1
               :actor/id actor-id
               :actor/type :actor.type/oligarch
-              :actor/stocks [(world/money-stock 0)]}
+              :actor/stocks [(stock/money-stock 0)]}
              [:db/add [:island/id island-id]
               :island/actors -1]
              [:db/add [:user/id user-id]

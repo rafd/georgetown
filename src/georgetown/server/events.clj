@@ -55,16 +55,3 @@
        ;; don't ship the recipient list to the client
        (map (fn [event]
               (dissoc event :event/visibility-actors)))))
-
-(defn prune-event-txs [db island-id cutoff-epoch]
-  (->> (db-api/q db '[:find [?event ...]
-               :in $ ?island-id ?cutoff-epoch
-               :where
-               [?island :island/id ?island-id]
-               [?island :island/events ?event]
-               [?event :event/epoch ?epoch]
-               [(< ?epoch ?cutoff-epoch)]]
-             island-id
-             cutoff-epoch)
-       (map (fn [event-entity]
-              [:db/retractEntity event-entity]))))

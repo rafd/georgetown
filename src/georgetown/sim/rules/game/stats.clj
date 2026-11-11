@@ -1,0 +1,122 @@
+(ns georgetown.sim.rules.game.stats
+  (:require
+    [com.rpl.specter :as x]
+    [datascript.core :as d]
+    [georgetown.sim.citizen :as citizen]
+    [georgetown.sim.rules.engine :as tr]
+    [georgetown.sim.rules.game.money :as money]
+    [georgetown.sim.rules.util.island :as island]
+    [georgetown.sim.rules.util.view :as view]))
+
+;; everything the frontend shows per tick, computed from the end-of-tick db;
+;; rules with numbers that do not outlive their run store them
+;; (:market/stats, :island/stabilization-rate, events)
+
+(defn joy [citizens]
+  (->> citizens
+       (map (fn [citizen]
+              (- 1 (citizen/mean-stress citizen))))
+       (reduce + 0.0)))
+
+(defn mean [values]
+  (if (seq values)
+    (/ (reduce + 0.0 values)
+       (count values))
+    0))
+
+(defn tagged-count [citizens tag]
+  (->> citizens
+       (filter (fn [citizen]
+                 (contains? (:citizen/tags citizen) tag)))
+       count))
+
+(defn event-count [db epoch event-type]
+  (or (d/q '[:find (count ?event) .
+             :in $ ?epoch ?event-type
+             :where
+             [?event :event/epoch ?epoch]
+             [?event :event/type ?event-type]]
+           db
+           epoch
+           event-type)
+      0))
+
+(defn citizen-stats
+  [citizens-by-id]
+  (let [citizens (vals citizens-by-id)]
+    {:sim.out/population (count citizens)
+     :sim.out/hungry-count (tagged-count citizens :citizen.tag/hungry)
+     :sim.out/unhoused-count (tagged-count citizens :citizen.tag/unhoused)
+     :sim.out/total-citizen-food (->> citizens
+                                      (map citizen/food)
+                                      (reduce + 0.0))
+     :sim.out/mean-physical-stress (mean (map :citizen/physical-stress citizens))
+     :sim.out/mean-mental-stress (mean (map :citizen/mental-stress citizens))
+     :sim.out/joy (joy citizens)
+     :sim.out/citizen-states (->> citizens-by-id
+                                  (map (fn [[citizen-id citizen]]
+                                         [citizen-id
+                                          {:citizen-state/savings (citizen/money citizen)
+                                           :citizen-state/food (citizen/food citizen)
+                                           :citizen-state/physical-stress (:citizen/physical-stress citizen)
+                                           :citizen-state/mental-stress (:citizen/mental-stress citizen)
+                                           :citizen-state/tags (:citizen/tags citizen)
+                                           :citizen-state/last-activity (get-in citizen [:citizen/offer :offer/type]
+                                                                                :activity/idle)}]))
+                                  (into {}))}))
+
+(defn money-stats
+  [db]
+  (let [state-balance (money/actor-type-money-total db :actor.type/state)
+        oligarch-balance (money/actor-type-money-total db :actor.type/oligarch)
+        citizen-savings (money/citizen-money-total db)]
+    {:sim.out/total-citizen-savings citizen-savings
+     :sim.out/net-money-balance (+ state-balance oligarch-balance citizen-savings)
+     :sim.out/oligarch-money-balance oligarch-balance
+     :sim.out/government-money-balance state-balance
+     :sim.out/cash-ratio-after (money/cash-ratio db)
+     :sim.out/stabilization-rate (:island/stabilization-rate (d/entity db (island/island-eid db)))}))
+
+(defn labour-stats
+  [db]
+  (let [{:keys [employed-count idle-count job-seeker-count job-seekers-employed-count job-openings]}
+        (island/market-stats db :resource/labour)]
+    {:sim.out/employed-count employed-count
+     :sim.out/idle-count idle-count
+     :sim.out/job-seeker-count job-seeker-count
+     :sim.out/job-seekers-employed-count job-seekers-employed-count
+     :sim.out/job-openings job-openings}))
+
+(defn island-public-stats
+  [db]
+  (let [epoch (island/epoch db)]
+    (->> (merge
+           {:sim.out/epoch epoch
+            :sim.out/shift (island/shift db)
+            ;; this tick's events carry the next epoch
+            :sim.out/deaths (event-count db (inc epoch) :event.type/citizen-died)
+            :sim.out/emigrations (event-count db (inc epoch) :event.type/citizen-emigrated)
+            :sim.out/resources {:resource/food (island/market-stats db :resource/food)
+                                :resource/shelter (island/market-stats db :resource/shelter)}}
+           (citizen-stats (view/citizens db (concat view/citizen-pattern view/citizen-stress-attributes)))
+           (money-stats db)
+           (labour-stats db))
+         ;; transit is struggling with bignums(?)
+         ;; for now, just cast all to double
+         (x/transform (x/walker number?) double))))
+
+(tr/defrule public-stats
+  "The stats the frontend shows"
+  :what
+  [?island :island/id _]
+  [(island-public-stats $) ?stats]
+  :then
+  [:db/add ?island :island/public-stats ?stats])
+
+(tr/defrule island-joy
+  "Joy is the citizens' total lack of stress"
+  :what
+  [?island :island/public-stats ?stats]
+  [(get ?stats :sim.out/joy) ?joy]
+  :then
+  [:db/add ?island :island/joy (long ?joy)])

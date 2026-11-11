@@ -3,10 +3,10 @@
     [hyperfiddle.rcf :as rcf]
     [taoensso.telemere :as t]
     [georgetown.sim.blueprints :as blueprints]
+    [georgetown.sim.citizen :as citizen]
     [georgetown.sim.constants :as constants]
     [georgetown.sim.time :as time]
-    [georgetown.sim.util.ortools :as ortools]
-    [georgetown.sim.world :as world]))
+    [georgetown.sim.util.ortools :as ortools]))
 
 (defn days-of-savings
   "Food is bought every shift, shelter once a night"
@@ -18,7 +18,7 @@
 (defn job-seeker?
   "Savings cover fewer than job-seeker-days of living costs"
   [citizen prices]
-  (< (days-of-savings (world/citizen-money citizen) prices)
+  (< (days-of-savings (citizen/money citizen) prices)
      constants/job-seeker-days))
 
 (defn paid-offer?
@@ -55,8 +55,8 @@
         weights (:offerable/skill-productivity-weights offerable)
         income (blueprints/effect-sum offer :effect.direction/to-citizen :resource/money)
         money-cost (blueprints/effect-sum offer :effect.direction/from-citizen :resource/money)
-        savings-after (max 0.0 (+ (world/citizen-money citizen) (- income money-cost)))
-        food-after (+ (get-in citizen [:citizen/stocks :resource/food :stock/amount] 0.0)
+        savings-after (max 0.0 (+ (citizen/money citizen) (- income money-cost)))
+        food-after (+ (citizen/food citizen)
                       (blueprints/effect-sum offer :effect.direction/to-citizen :resource/food))
         anticipated-stress (+ (if offer 0.0 (or idle-stress 0.0))
                               (if (and (< food-after 1)
@@ -157,7 +157,7 @@
                 (for [citizen citizens
                       offer offers
                       :when (and (<= (:allocate/citizen-money-cost offer)
-                                     (world/citizen-money citizen))
+                                     (citizen/money citizen))
                                  (<= (:allocate/wage offer)
                                      (get actor-budgets (:offer/owner-id offer) 0)))
                       :let [coefficient (+ (Math/round

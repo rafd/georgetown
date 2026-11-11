@@ -6,7 +6,7 @@
     [georgetown.server.db :as db-api]
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.island :as island]
-    [georgetown.sim.world :as world]))
+    [georgetown.sim.stock :as stock]))
 
 ;; TODO let's add a transfer function here that guarantees money moves atomically between accounts
 ;; register functions
@@ -23,7 +23,7 @@
     [[:db/add (:db/id stock) :stock/amount
       (double (+ (:stock/amount stock) amount))]]
     [{:db/id (:db/id actor-entity)
-      :actor/stocks [(world/money-stock amount)]}]))
+      :actor/stocks [(stock/money-stock amount)]}]))
 
 (defn register-functions!
   [db]
@@ -53,23 +53,8 @@
   (db-api/transact! db
     [(island/generate)]))
 
-(defn retract-orphaned-offers!
-  "Offers whose offerable was removed from the blueprints"
-  [db]
-  (let [orphaned-offer-ids (->> (db-api/q db '[:find [(pull ?offer [:offer/id :offer/type]) ...]
-                                        :where
-                                        [?offer :offer/id _]])
-                                (remove (fn [offer]
-                                          (contains? blueprints/offerables (:offer/type offer))))
-                                (map :offer/id))]
-    (when (seq orphaned-offer-ids)
-      (db-api/transact! db
-        (for [offer-id orphaned-offer-ids]
-          [:db/retractEntity [:offer/id offer-id]])))))
-
 (defn initialize! [db]
-  (register-functions! db)
-  (retract-orphaned-offers! db))
+  (register-functions! db))
 
 ;; generics ----
 
@@ -156,6 +141,7 @@
             [?user :user/id ?user-id]
             [?loan :loan/id ?loan-id]
             [?actor :actor/loans ?loan]
+            (not [?actor :actor/bankrupt? true])
             [?actor :actor/id ?actor-id]]
           user-id
           id)
@@ -167,6 +153,7 @@
             [?island :island/id ?island-id]
             [?user :user/actors ?actor]
             [?island :island/actors ?actor]
+            (not [?actor :actor/bankrupt? true])
             [?actor :actor/id ?actor-id]]
           user-id
           id)
@@ -179,6 +166,7 @@
             [?island :island/lots ?lot]
             [?user :user/actors ?actor]
             [?island :island/actors ?actor]
+            (not [?actor :actor/bankrupt? true])
             [?actor :actor/id ?actor-id]]
           user-id
           id)
@@ -193,6 +181,7 @@
             [?island :island/lots ?lot]
             [?user :user/actors ?actor]
             [?island :island/actors ?actor]
+            (not [?actor :actor/bankrupt? true])
             [?actor :actor/id ?actor-id]]
           user-id
           id)))
@@ -231,6 +220,7 @@
               :in $ ?user-id ?actor-id
               :where
               [?actor :actor/id ?actor-id]
+              (not [?actor :actor/bankrupt? true])
               [?user :user/actors ?actor]
               [?user :user/id ?user-id]]
             user-id
