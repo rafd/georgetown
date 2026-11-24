@@ -83,6 +83,10 @@
   (- (mean-sea-level-temperature latitude)
      (elevation-cooling elevation)))
 
+(defn lot-warmest-temperature [latitude elevation]
+  (+ (lot-mean-temperature latitude elevation)
+     (seasonal-amplitude latitude)))
+
 (rcf/tests
   "latitude 10 gives a mean sea-level temperature of 23 C"
   (lot-mean-temperature 10 0) := 23.0

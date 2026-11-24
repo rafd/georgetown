@@ -168,6 +168,73 @@
    [:factor/slope (piecewise-linear crop-slope-curve slope)]
    [:factor/alluvial (alluvial-factor site)]])
 
+;; wild food (foraging, hunting, fishing)
+;; land: law of the minimum on heat and water (as Miami NPP model),
+;; times the edible part (closed warm canopy = most growth is wood)
+
+;; degrees C -> factor
+(def wild-warmth-curve
+  [[-5 0.0] [20 1.0]])
+
+(def wild-dry-moisture 0.05)
+(def wild-moisture-steepness 4.0)
+
+(defn wild-warmth [temperature]
+  (piecewise-linear wild-warmth-curve temperature))
+
+(defn wild-wetness [moisture]
+  (let [saturation (fn [value]
+                     (- 1 (Math/exp (* (- wild-moisture-steepness)
+                                       (- value wild-dry-moisture)))))]
+    (-> (/ (saturation moisture)
+           (saturation 1.0))
+        (max 0.0)
+        (min 1.0))))
+
+(defn smoothstep [edge-0 edge-1 value]
+  (let [position (-> (/ (- value edge-0) (- edge-1 edge-0))
+                     (max 0.0)
+                     (min 1.0))]
+    (* position position (- 3 (* 2 position)))))
+
+(def wild-canopy-penalty 0.35)
+
+(defn wild-edible-fraction [mean-temperature moisture]
+  (let [warm (piecewise-linear [[15 0.0] [25 1.0]] mean-temperature)
+        canopy (* warm (smoothstep 0.6 0.9 moisture))]
+    (- 1 (* wild-canopy-penalty canopy))))
+
+(defn wild-land-yield [mean-temperature moisture]
+  (* (min (wild-warmth mean-temperature)
+          (wild-wetness moisture))
+     (wild-edible-fraction mean-temperature moisture)))
+
+(def wild-coast-yield 0.5)
+
+(defn wild-yield [{:site/keys [mean-temperature moisture coastal? water?]}]
+  (if water?
+    0.0
+    (let [land (wild-land-yield mean-temperature moisture)]
+      (if coastal?
+        (- 1 (* (- 1 land) (- 1 wild-coast-yield)))
+        land))))
+
+(def wild-minimum-season-factor 0.4)
+
+(defn wild-season-factor [{:site/keys [latitude elevation]} day]
+  (let [warmest (wild-warmth (climate/lot-warmest-temperature latitude elevation))]
+    (if (pos? warmest)
+      (-> (/ (wild-warmth (climate/lot-temperature latitude day elevation))
+             warmest)
+          (max wild-minimum-season-factor)
+          (min 1.0))
+      wild-minimum-season-factor)))
+
+(defmethod environment-factors :environment/wild
+  [_ site day]
+  [[:factor/wild (wild-yield site)]
+   [:factor/season (wild-season-factor site day)]])
+
 (rcf/tests
   "piecewise-linear"
   (piecewise-linear crop-temperature-curve 0) := 0.0
@@ -203,14 +270,32 @@
        (* 1.5 (annual-mean-factor :environment/crops (flat-site 0.01 0.95)))))
   := true
 
+  "wild: deserts give nothing, rainforest less than savanna, coast adds fishing"
+  (wild-land-yield 25 0.05) := 0.0
+  (< (wild-land-yield 26 0.9) (wild-land-yield 25 0.45)) := true
+  (< (wild-land-yield 0 0.5) 0.25) := true
+  (wild-yield {:site/mean-temperature 25
+               :site/moisture 0.05
+               :site/coastal? true
+               :site/water? false})
+  := wild-coast-yield
+
+  "wild: winter has less, but never below the floor"
+  (let [site {:site/latitude 40.0
+              :site/elevation 0.1}]
+    [(wild-season-factor site 202)
+     (wild-season-factor site 20)])
+  := [1.0 wild-minimum-season-factor]
+
   "factors are at most 1.0"
-  (->> (for [latitude [-60 -30 0 30 60]
+  (->> (for [environment [:environment/crops :environment/wild]
+             latitude [-60 -30 0 30 60]
              moisture [0.0 0.3 1.0]
              elevation [0.01 0.3 0.8]
              day (range 0 365 30)
              :let [lot {:lot/elevation elevation
                         :lot/moisture moisture}]]
-         (environment-factors :environment/crops
+         (environment-factors environment
                               (site {:site/latitude latitude
                                      :site/lot lot
                                      :site/neighbour-lots [lot]})

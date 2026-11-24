@@ -38,3 +38,15 @@
     (/ alpha-gamma (+ alpha-gamma beta-gamma))))
 
 
+
+(defn softmax-sample
+  "up to :softmax/count distinct keys of :softmax/scores, each pick with probability ~ e^(score / temperature);
+   Gumbel top-k"
+  [{:softmax/keys [scores temperature count]}]
+  (->> scores
+       (map (fn [[item score]]
+              [item (- (/ score temperature)
+                       (Math/log (- (Math/log (- 1.0 (Math/random))))))]))
+       (sort-by second >)
+       (take count)
+       (map first)))

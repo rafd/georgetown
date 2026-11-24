@@ -135,9 +135,9 @@
   [monthly]
   [dataviz/multi-sparkline monthly])
 
-(defn crop-potential-rows [lot]
+(defn environment-potential-rows [{:keys [lot label offerable-id]}]
   (let [island @state/island
-        offerable (blueprints/offerables :offer/farm.job)
+        offerable (blueprints/offerables offerable-id)
         site (production/island-lot-site island lot)
         params {:production/offerable offerable
                 :production/site site
@@ -146,13 +146,13 @@
     (when-not (:site/water? site)
       [:<>
        [:tr
-        [:td "Crops now"]
+        [:td (str label " now")]
         [:td (percent (production/output-factor params))]]
        [:tr
-        [:td "Crops (year)"]
+        [:td (str label " (year)")]
         [:td (percent (mean monthly))]]
        [:tr
-        [:td "Crops Jan–Dec"]
+        [:td (str label " Jan–Dec")]
         [:td [monthly-sparkline-view monthly]]]])))
 
 (defn offer-amount-view
@@ -320,7 +320,12 @@
             [:tr
              [:td "Moisture"]
              [:td (ui/format (:lot/moisture lot) 2)]]
-            [crop-potential-rows lot]]]]
+            [environment-potential-rows {:lot lot
+                                         :label "Crops"
+                                         :offerable-id :offer/farm.job}]
+            [environment-potential-rows {:lot lot
+                                         :label "Wild food"
+                                         :offerable-id :offer/homestead.foraging}]]]]
          [block {:label "Deed"}
           (if deed
             [:div {:tw "bg-#c4ad97 text-#592510"}

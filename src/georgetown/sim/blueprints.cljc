@@ -65,7 +65,7 @@
         {:blueprint/id :improvement.type/homestead
          :blueprint/label "Homestead"
          :blueprint/icon "🛖"
-         :blueprint/description "Free shelter and subsistence farming, built by homesteaders"
+         :blueprint/description "Free shelter and foraging, built by homesteaders"
          :blueprint/user-buildable? false
          :blueprint/placements #{:placement/land}
          :blueprint/price 0
@@ -85,9 +85,9 @@
             [:effect.direction/to-citizen :resource/shelter 1]
             [:effect.direction/to-citizen :citizen/physical-stress -0.05]
             [:effect.direction/to-citizen :citizen/mental-stress -0.05]]}
-          {:offerable/id :offer/homestead.farming
-           :offerable/label "Farming"
-           :offerable/icon "🌱"
+          {:offerable/id :offer/homestead.foraging
+           :offerable/label "Foraging"
+           :offerable/icon "🧺"
            :offerable/activity-weights {:citizen/preference.spiritual-activity 0.1
                                         :citizen/preference.social-activity 0.1
                                         :citizen/preference.physical-activity 0.7
@@ -99,10 +99,11 @@
            :offerable/skill-productivity-weights {:citizen/skill.intellect 0.1
                                                   :citizen/skill.fitness 0.8
                                                   :citizen/skill.social 0.1}
+           :offerable/environment :environment/wild
            :offerable/var []
            :offerable/effects
            [[:effect.direction/from-citizen :resource/time 1]
-            [:effect.direction/to-citizen :resource/food 2]
+            [:effect.direction/to-citizen :resource/food 4]
             [:effect.direction/to-citizen :citizen/physical-stress 0.05]
             [:effect.direction/to-citizen :citizen/mental-stress 0.01]]}]}
 

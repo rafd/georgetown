@@ -3,9 +3,12 @@
     [georgetown.sim.actor-actions :as actions]
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.constants :as constants]
+    [georgetown.sim.environment :as environment]
     [georgetown.sim.rules.engine :as tr]
     [georgetown.sim.rules.game.allocation :as allocation]
-    [georgetown.sim.rules.util.view :as view]))
+    [georgetown.sim.rules.util.island :as island]
+    [georgetown.sim.rules.util.view :as view]
+    [georgetown.sim.util.math :as math]))
 
 (defn vacant-homestead-shelter
   [{:world/keys [offers utilizations]}]
@@ -16,6 +19,14 @@
               (* (:offerable/capacity (blueprints/offerables (:offer/type offer)))
                  (- 1 (get utilizations (:offer/id offer) 0.0)))))
        (reduce + 0.0)))
+
+(defn homestead-lot-score [site]
+  (environment/annual-mean-factor
+    (:offerable/environment (blueprints/offerables :offer/homestead.foraging))
+    site))
+
+;; lower = stronger preference for good lots
+(def homestead-lot-choice-temperature 0.15)
 
 (defn homestead-lot-ids
   [db]
@@ -30,12 +41,19 @@
                               long
                               (max 0))
                           0)]
-    (->> free-lots
-         (filter (fn [[_lot-id lot]]
-                   (blueprints/placeable? :improvement.type/homestead lot)))
-         keys
-         shuffle
-         (take homestead-count))))
+    (if (zero? homestead-count)
+      []
+      (let [sites (island/sites db)]
+        (math/softmax-sample
+          {:softmax/scores (->> free-lots
+                                (filter (fn [[_lot-id lot]]
+                                          (blueprints/placeable? :improvement.type/homestead lot)))
+                                (map (fn [[lot-id _lot]]
+                                       [lot-id (homestead-lot-score (sites lot-id))]))
+                                (filter (fn [[_lot-id score]]
+                                          (pos? score))))
+           :softmax/temperature homestead-lot-choice-temperature
+           :softmax/count homestead-count})))))
 
 (tr/defrule homesteading
   "At night, the homesteader builds free homesteads for unhoused citizens"

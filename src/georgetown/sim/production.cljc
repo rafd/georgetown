@@ -20,7 +20,11 @@
    ;; steepness to neighbour lots; steep = thin soil, hard to work
    :factor/slope "Slope"
    ;; flat land next to water (river/coast silt) gets the full value, other land less
-   :factor/alluvial "Alluvial"})
+   :factor/alluvial "Alluvial"
+   ;; wild food from heat x water (law of the minimum), less under warm wet canopy, plus fishing on the coast
+   :factor/wild "Wild food"
+   ;; today's warmth vs the warmest time of year, with a floor (stored food, winter hunting)
+   :factor/season "Season"})
 
 (defn skill-productivity [citizen weights]
   (if (seq weights)
