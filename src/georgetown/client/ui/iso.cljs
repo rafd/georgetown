@@ -11,6 +11,7 @@
 
 (def island-pattern
   [:island/id
+   :island/latitude
    {:island/lots [:lot/x
                   :lot/y
                   :lot/elevation
@@ -28,7 +29,8 @@
                                            (->> (:island/lots island)
                                                 (map (juxt :lot/x :lot/y)))
                                            (:island/lots island))
-                               water-color (biome/color {:lot/x 0
+                               water-color (biome/color (:island/latitude island)
+                                                        {:lot/x 0
                                                          :lot/y 1
                                                          :lot/elevation 0.0
                                                          :lot/moisture 0.0})
@@ -44,7 +46,7 @@
                                    y (range 20)
                                    :let [lot (lots-by-xy [(- 19 x) y])
                                          h (+ 1 (* 3 (:lot/elevation lot))
-                                              (if (= :biome/water (biome/lot lot))
+                                              (if (= :biome/water (biome/lot (:island/latitude island) lot))
                                                 0
                                                 0.25))]]
                              (.addChildren
@@ -55,7 +57,7 @@
                                 #js {:height h
                                      :width 1
                                      :planeView js/isometric.PlaneView.FRONT
-                                     :fillColor (biome/color (assoc lot :lot/side? true))
+                                     :fillColor (biome/color (:island/latitude island) (assoc lot :lot/side? true))
                                      :strokeWidth 0
                                      :left (+ 1 x x-offset)
                                      :right (+ 2 y y-offset)})
@@ -63,7 +65,7 @@
                                 #js {:height h
                                      :width 1
                                      :planeView js/isometric.PlaneView.SIDE
-                                     :fillColor (biome/color (assoc lot :lot/side? true))
+                                     :fillColor (biome/color (:island/latitude island) (assoc lot :lot/side? true))
                                      :strokeWidth 0
                                      :left (+ 2 x x-offset)
                                      :right (+ 1 y y-offset)})
@@ -71,7 +73,7 @@
                                 #js {:height 1
                                      :width 1
                                      :planeView js/isometric.PlaneView.TOP
-                                     :fillColor (biome/color lot)
+                                     :fillColor (biome/color (:island/latitude island) lot)
                                      :strokeWidth 0
                                      :top (+ -1 h)
                                      :left (+ x x-offset)

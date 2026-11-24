@@ -108,7 +108,7 @@
                                                        :lot-id (:lot/id lot)}])
                      :style {:width (str tile-size "em")
                              :height (str tile-size "em")
-                             :background (biome/color lot)
+                             :background (biome/color (:island/latitude island) lot)
                              :color "white"}}
                     (when (pages/active?
                            [:page/lot {:island-id (:island/id island)

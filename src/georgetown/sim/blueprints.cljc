@@ -153,6 +153,7 @@
            :offerable/capacity 2
            :offerable/time-shifts #{:time-shift/morning
                                     :time-shift/afternoon}
+           :offerable/environment :environment/crops
            :offerable/skill-productivity-weights {:citizen/skill.intellect 0.1
                                                   :citizen/skill.fitness 0.8
                                                   :citizen/skill.social 0.1}
@@ -165,7 +166,7 @@
             [:effect.direction/to-citizen :citizen/physical-stress 0.05]
             [:effect.direction/to-citizen :citizen/mental-stress 0.01]
             [:effect.direction/from-actor :resource/money :var/job-rate]
-            [:effect.direction/to-actor :resource/food 10]]}]}
+            [:effect.direction/to-actor :resource/food 40]]}]}
 
         {:blueprint/id :improvement.type/fish-farm
          :blueprint/label "Fish Farm"
@@ -273,6 +274,7 @@
            :offerable/time-shifts #{:time-shift/morning
                                     :time-shift/afternoon
                                     :time-shift/evening}
+           :offerable/environment :environment/crops
            :offerable/skill-productivity-weights {:citizen/skill.intellect 0.4
                                                   :citizen/skill.fitness 0.5
                                                   :citizen/skill.social 0.1}
@@ -285,7 +287,7 @@
             [:effect.direction/to-citizen :citizen/physical-stress 0.04]
             [:effect.direction/to-citizen :citizen/mental-stress 0.01]
             [:effect.direction/from-actor :resource/money :var/job-rate]
-            [:effect.direction/to-actor :resource/food 20]]}]}
+            [:effect.direction/to-actor :resource/food 80]]}]}
 
         {:blueprint/id :improvement.type/movie-theatre
          :blueprint/label "Movie Theatre"

@@ -10,6 +10,7 @@
     [georgetown.client.ui.events :as events]
     [georgetown.client.ui.map :as map]
     [georgetown.sim.blueprints :as blueprints]
+    [georgetown.sim.production :as production]
     [georgetown.sim.time :as time]
     [georgetown.sim.types :as types]))
 
@@ -44,6 +45,115 @@
    (for [effect (:offerable/effects offerable)]
      ^{:key (hash effect)}
      [effect-view offer effect])])
+
+(defn percent [value]
+  (str (Math/round (* 100 value)) "%"))
+
+(defn mean [values]
+  (when (seq values)
+    (/ (reduce + values)
+       (count values))))
+
+(defn workers-skill
+  "mean skill productivity of this shift's workers; nil when nobody works"
+  [offer offerable]
+  (->> (:citizen/_offer offer)
+       (map (fn [citizen]
+              (production/skill-productivity citizen (:offerable/skill-productivity-weights offerable))))
+       mean))
+
+(defn job-offerable? [offerable]
+  (contains? offerable :offerable/skill-productivity-weights))
+
+(defn breakdown-row
+  [{:keys [label value times? total?]}]
+  [:tr {:tw (when total? "font-bold border-t-1")}
+   [:td {:tw "pr-2"} label]
+   [:td {:tw "text-right tabular-nums"} value]
+   [:td {:tw "pl-1 text-gray-500"} (when times? "×")]])
+
+(defn output-breakdown-popup-view
+  [{:keys [worker-count skill factor factors outputs]}]
+  [:div {:tw "hidden group-hover:block absolute pointer-events-none z-10 top-full right-0 w-16rem bg-white border-1 p-1 shadow-md text-xs"}
+   [:table {:tw "w-full"}
+    [:tbody
+     [breakdown-row {:label "Avg Worker Productivity"
+                     :value (if skill
+                              (percent skill)
+                              "–")
+                     :times? true}]
+     (for [[factor-id value] factors
+           :when (not= :factor/skill factor-id)]
+       ^{:key factor-id}
+       [breakdown-row {:label (production/factor-labels factor-id)
+                       :value (percent value)
+                       :times? true}])
+     [breakdown-row {:label "Productivity"
+                     :value (percent factor)
+                     :times? true
+                     :total? true}]
+     [breakdown-row {:label "Worker Count"
+                     :value worker-count
+                     :times? true}]
+     (for [{:output/keys [resource base-amount amount]} outputs]
+       ^{:key resource}
+       [:<>
+        [breakdown-row {:label "Max Possible Yield"
+                        :value [ui/resource-amount base-amount 0 resource]}]
+        [breakdown-row {:label "Yield"
+                        :value [ui/resource-amount (* worker-count amount) 1 resource]
+                        :total? true}]])]]])
+
+(defn productivity-view
+  [{:keys [lot offer offerable]}]
+  (let [island @state/island
+        skill (workers-skill offer offerable)
+        {:production/keys [factor factors outputs]}
+        (production/output-breakdown
+          (cond->
+            {:production/offer offer
+             :production/offerable offerable
+             :production/skill skill}
+            (:offerable/environment offerable)
+            (assoc :production/site (production/island-lot-site island lot)
+                   :production/day (production/current-day island))))]
+    (when (seq outputs)
+      [:div.productivity {:tw "group relative flex items-center gap-1"}
+       [:span (percent factor)]
+       [ui/resource-icons (map :output/resource outputs)]
+       [ui/pie {:tw "w-0.6rem h-0.6rem"
+                :bg-color "#ddd"
+                :fg-color "green"}
+        (min factor 1.0)]
+       [output-breakdown-popup-view {:worker-count (count (:citizen/_offer offer))
+                                     :skill skill
+                                     :factor factor
+                                     :factors factors
+                                     :outputs outputs}]])))
+
+(defn monthly-sparkline-view
+  [monthly]
+  [dataviz/multi-sparkline monthly])
+
+(defn crop-potential-rows [lot]
+  (let [island @state/island
+        offerable (blueprints/offerables :offer/farm.job)
+        site (production/island-lot-site island lot)
+        params {:production/offerable offerable
+                :production/site site
+                :production/day (production/current-day island)}
+        monthly (production/monthly-environment-factors offerable site)]
+    (when-not (:site/water? site)
+      [:<>
+       [:tr
+        [:td "Crops now"]
+        [:td (percent (production/output-factor params))]]
+       [:tr
+        [:td "Crops (year)"]
+        [:td (percent (mean monthly))]]
+       [:tr
+        [:td "Crops Jan–Dec"]
+        [:td [monthly-sparkline-view monthly]]]])))
 
 (defn offer-amount-view
   [{:keys [offer-amount improvement-id offerable-id]}]
@@ -209,7 +319,8 @@
              [:td (ui/format (:lot/elevation lot) 2)]]
             [:tr
              [:td "Moisture"]
-             [:td (ui/format (:lot/moisture lot) 2)]]]]]
+             [:td (ui/format (:lot/moisture lot) 2)]]
+            [crop-potential-rows lot]]]]
          [block {:label "Deed"}
           (if deed
             [:div {:tw "bg-#c4ad97 text-#592510"}
@@ -304,6 +415,8 @@
                         (let [utilization (or (:offer/utilization offer) 0)]
                           [:div.utilization {:tw "flex items-center gap-1"
                                              :title (str (Math/round (* utilization 100)) "%")}
+                           (when (job-offerable? offerable)
+                             [:span {:title "workers"} "👷"])
                            (when-let [capacity (:offerable/capacity offerable)]
                              [:span (Math/round (* utilization capacity)) " / " capacity])
                            [ui/pie {:tw "w-0.6rem h-0.6rem"
@@ -311,7 +424,12 @@
                                     :fg-color "green"}
                             utilization]
                            (when offer
-                             [dataviz/multi-sparkline (cashflow/offer-tick-utilizations offer)])])]
+                             [dataviz/multi-sparkline (cashflow/offer-tick-utilizations offer)])])
+                        (when (job-offerable? offerable)
+                          [:div {:tw "ml-2"}
+                           [productivity-view {:lot lot
+                                               :offer offer
+                                               :offerable offerable}]])]
                        (doall
                          (for [offerable-var (:offerable/var offerable)]
                            ^{:key (:var/id offerable-var)}

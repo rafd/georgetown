@@ -19,6 +19,7 @@
     (fn [_]
       (s/all-of-type (db/db) :island/id
                      '[:island/id
+                       :island/latitude
                        {:island/lots [:lot/x
                                       :lot/y
                                       :lot/elevation

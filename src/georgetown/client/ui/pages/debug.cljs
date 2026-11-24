@@ -4,6 +4,7 @@
     [bloom.commons.pages :as pages]
     [georgetown.client.state :as state]
     [georgetown.sim.biome :as biome]
+    [georgetown.sim.climate :as climate]
     [georgetown.client.ui.iso :as iso]))
 
 (defn grid [color-fn value-fn]
@@ -11,7 +12,8 @@
     (let [lots (:island/lots island)
           tile-size 1]
       [:div {:style {:padding (str (* 2 tile-size) "rem")
-                     :background-color (biome/color {:lot/x 0
+                     :background-color (biome/color (:island/latitude island)
+                                                    {:lot/x 0
                                                      :lot/y 1
                                                      :lot/elevation 0.0
                                                      :lot/moisture 0.0})}}
@@ -59,15 +61,15 @@
       "temperature"
       [grid
        (fn [lot]
-         (str "oklch(" (/ (biome/elevation->temperature (:lot/elevation lot))
+         (str "oklch(" (/ (climate/lot-mean-temperature (:island/latitude @state/island) (:lot/elevation lot))
                           22) " 0 0)"))
        (fn [lot]
-         (Math/floor (biome/elevation->temperature (:lot/elevation lot))))]]
+         (Math/floor (climate/lot-mean-temperature (:island/latitude @state/island) (:lot/elevation lot))))]]
      [:div
       "biome"
       [grid
        (fn [lot]
-         (biome/->color (biome/biome (:lot/elevation lot) (:lot/moisture lot))))
+         (biome/->color (biome/biome (:island/latitude @state/island) (:lot/elevation lot) (:lot/moisture lot))))
        (fn [_]
          "")]]
 
@@ -75,7 +77,7 @@
       "biome+elevation+grid"
       [grid
        (fn [lot]
-         (biome/color lot))
+         (biome/color (:island/latitude @state/island) lot))
        (fn [_]
          "")]]
 

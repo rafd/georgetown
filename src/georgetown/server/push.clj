@@ -36,6 +36,7 @@
                 ;; don't use [*] here, to avoid leaking private information
                 [:island/id
                  :island/epoch
+                 :island/latitude
                  :island/public-stats
                  :island/joy
                  {:island/actors
@@ -110,6 +111,11 @@
                                  :offer/type
                                  :offer/amount
                                  :offer/utilization
+                                 ;; this shift's workers, for the output breakdown
+                                 {:citizen/_offer [:citizen/id
+                                                   :citizen/skill.intellect
+                                                   :citizen/skill.fitness
+                                                   :citizen/skill.social]}
                                  {:improvement/_offers [:improvement/id]}]}]}]}]}]) .
             :in $ ?user-id ?island-id
             :where

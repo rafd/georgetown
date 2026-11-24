@@ -2,8 +2,12 @@
   (:require
     [datascript.core :as d]
     [georgetown.sim.blueprints :as blueprints]
+    [georgetown.sim.climate :as climate]
     [georgetown.sim.constants :as constants]
+    [georgetown.sim.environment :as environment]
+    [georgetown.sim.production :as production]
     [georgetown.sim.rules.engine :as tr]
+    [georgetown.sim.rules.util.island :as island]
     [georgetown.sim.rules.util.stocks :as stocks]
     [georgetown.sim.util.math :as math]))
 
@@ -12,13 +16,22 @@
 (defn active-offer? [db offer-eid]
   (blueprints/offer-active? (d/entity db offer-eid)))
 
-(defn productivity [citizen weights]
-  (if (seq weights)
-    (->> weights
-         (map (fn [[skill weight]]
-                (* (get citizen skill 0.0) weight)))
-         (reduce +))
-    1.0))
+(defn lot-site [db lot-eid]
+  (let [lot (d/entity db lot-eid)
+        neighbour-lots (->> environment/neighbour-offsets
+                            (keep (fn [[delta-x delta-y]]
+                                    (some->> (d/q '[:find ?neighbour .
+                                                    :in $ ?x ?y
+                                                    :where
+                                                    [?neighbour :lot/x ?x]
+                                                    [?neighbour :lot/y ?y]]
+                                                  db
+                                                  (+ (:lot/x lot) delta-x)
+                                                  (+ (:lot/y lot) delta-y))
+                                             (d/entity db)))))]
+    (environment/site {:site/latitude (island/latitude db)
+                       :site/lot lot
+                       :site/neighbour-lots neighbour-lots})))
 
 (defn stock-change
   "[holder-kind resource signed-amount], or nil for effects that change no stock (time, shelter, citizen attributes)"
@@ -54,11 +67,18 @@
 
 (defn stock-changes
   "[holder stocks-attr resource amount] per changed stock"
-  [db citizen-eid actor-eid improvement-eid offer-eid]
+  [db citizen-eid actor-eid lot-eid improvement-eid offer-eid]
   (let [offer (d/entity db offer-eid)
         offerable (blueprints/offerables (:offer/type offer))
-        productivity-factor (productivity (d/entity db citizen-eid)
-                                          (:offerable/skill-productivity-weights offerable))
+        productivity-factor (production/output-factor
+                              (cond->
+                                {:production/offerable offerable
+                                 :production/skill (production/skill-productivity
+                                                     (d/entity db citizen-eid)
+                                                     (:offerable/skill-productivity-weights offerable))}
+                                (:offerable/environment offerable)
+                                (assoc :production/site (lot-site db lot-eid)
+                                       :production/day (climate/day-of-year (island/epoch db)))))
         holders {:citizen [citizen-eid :citizen/stocks]
                  :actor [actor-eid :actor/stocks]
                  :improvement [improvement-eid :improvement/stocks]}]
@@ -81,7 +101,7 @@
   [?lot :lot/improvement ?improvement]
   [?lot :lot/deed ?deed]
   [?actor :actor/deeds ?deed]
-  [(stock-changes $ ?citizen ?actor ?improvement ?offer) [[?holder ?stocks-attr ?resource ?amount] ...]]
+  [(stock-changes $ ?citizen ?actor ?lot ?improvement ?offer) [[?holder ?stocks-attr ?resource ?amount] ...]]
   :then
   (stocks/add ?holder ?stocks-attr ?resource ?amount))
 

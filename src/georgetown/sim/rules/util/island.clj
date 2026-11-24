@@ -17,6 +17,12 @@
          [_ :island/epoch ?epoch]]
        db))
 
+(defn latitude [db]
+  (d/q '[:find ?latitude .
+         :where
+         [_ :island/latitude ?latitude]]
+       db))
+
 (defn shift [db]
   (constants/epoch->shift (epoch db)))
 

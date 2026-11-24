@@ -20,6 +20,9 @@
     :island/seed {:dat/type :db.type/long
                   :dat/spec types/PosInt}
     :island/public-stats {}
+    ;; degrees; negative is southern hemisphere
+    :island/latitude {:dat/type :db.type/float
+                      :dat/spec [:double {:min -60 :max 60}]}
     :island/joy {:dat/type :db.type/long
                  :dat/spec types/PosInt}
     ;; this tick's demurrage rate

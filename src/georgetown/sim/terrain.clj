@@ -143,6 +143,16 @@
 
 #_(elevation (rand-int 5000))
 
+(def latitude-range [-45.0 45.0])
+
+(defn latitude [seed]
+  (let [[low high] latitude-range]
+    ;; java.util.Random gives near-equal first values for near-equal seeds
+    (+ low (* (- high low)
+              (.nextDouble (java.util.SplittableRandom. seed))))))
+
+#_(latitude 1234)
+
 (defn lot-properties [seed]
   (let [e (elevation seed)]
     {::elevation e

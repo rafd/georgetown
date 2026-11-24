@@ -1,16 +1,6 @@
-(ns georgetown.sim.biome)
-
-(defn elevation->metres
-  "0 to 1; returns 0 to "
-  [elevation]
-  (* elevation 4000))
-
-(defn elevation->temperature [elevation]
-  (- 23 ;; could vary the "latitude" of an island to vary this
-     (* (/ 6.5 1000) (elevation->metres elevation))))
-
-#_(elevation->temperature 0)
-#_(elevation->temperature 1)
+(ns georgetown.sim.biome
+  (:require
+    [georgetown.sim.climate :as climate]))
 
 ;; https://en.wikipedia.org/wiki/Biome#/media/File:Climate_influence_on_terrestrial_biome.svg
 ;; https://en.wikipedia.org/wiki/Biome#/media/File:Lifezones_Pengo.svg
@@ -45,39 +35,12 @@
    :biome/savanna "S"
    :biome/rainforest "RF"})
 
-#_(defn biome ;; complex
-    [elevation humidity]
-    (let [temperature (elevation->temperature elevation)]
-      (cond
-        (<= temperature 1)
-        :biome/tundra
-        (<= temperature 8)
-        :biome/boreal-forest
-        (<= temperature 22)
-        (cond
-          (<= humidity 0.2)
-          :biome/temperate-grassland
-          (<= humidity 0.4)
-          :biome/temperate-shrubland
-          (<= humidity 0.85)
-          :biome/temperate-forest
-          :else
-          :biome/temperate-rainforest)
-        :else
-        (cond
-          (<= humidity 0.2)
-          :biome/desert
-          (<= humidity 0.6)
-          :biome/savanna
-          :else
-          :biome/rainforest))))
-
 (defn water? [elevation]
   (zero? elevation))
 
 (defn biome
-  [elevation humidity]
-  (let [temperature (elevation->temperature elevation)]
+  [latitude elevation humidity]
+  (let [temperature (climate/lot-mean-temperature latitude elevation)]
     (cond
       (water? elevation)
       :biome/water
@@ -106,13 +69,13 @@
         ))))
 
 (defn lot
-  [lot]
-  (biome (:lot/elevation lot) (:lot/moisture lot)))
+  [latitude lot]
+  (biome latitude (:lot/elevation lot) (:lot/moisture lot)))
 
 (defn color
-  [{:lot/keys [elevation moisture x y side?]}]
+  [latitude {:lot/keys [elevation moisture x y side?]}]
   (let [[lightness chroma hue]
-        (case (biome elevation moisture)
+        (case (biome latitude elevation moisture)
           :biome/tundra [0.6 0.14 206.49]
           :biome/prairie [0.7 0.16 122.18]
           :biome/forest [0.4 0.13 142.81]

@@ -89,7 +89,11 @@
         width (+ (* x-range bar-width) right-pad)
         height bar-height
         colors ["#0000ff" "#9999ff"]
-        y-range (apply max (flatten datasets))
+        ;; all-zero (or empty) data would divide by zero
+        y-range (let [max-value (apply max 0 (flatten datasets))]
+                  (if (pos? max-value)
+                    max-value
+                    1))
         y-factor (/ height y-range)]
     [:div {:tw "flex gap-2px"}
      [:svg {:style {:width (str width "px")
