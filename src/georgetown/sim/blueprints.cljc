@@ -1,6 +1,7 @@
 (ns georgetown.sim.blueprints
   (:require
     [malli.core :as malli]
+    [georgetown.sim.biome :as biome]
     [georgetown.sim.types :as types]))
 
 (def blueprints
@@ -9,6 +10,7 @@
          :blueprint/icon "🏠"
          :blueprint/description "Provides shelter"
          :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
          :blueprint/price 5000
          :blueprint/offerables
          [{:offerable/id :offer/house.rental
@@ -36,6 +38,7 @@
          :blueprint/icon "🏢"
          :blueprint/description "Provides shelter"
          :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
          :blueprint/price 50000
          :blueprint/offerables
          [{:offerable/id :offer/apartment.rental
@@ -64,6 +67,7 @@
          :blueprint/icon "🛖"
          :blueprint/description "Free shelter and subsistence farming, built by homesteaders"
          :blueprint/user-buildable? false
+         :blueprint/placements #{:placement/land}
          :blueprint/price 0
          :blueprint/offerables
          [{:offerable/id :offer/homestead.shelter
@@ -107,6 +111,7 @@
          :blueprint/icon "🌳"
          :blueprint/description "A tranquil place for replenish the soul"
          :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
          :blueprint/price 5000
          :blueprint/offerables
          [{:offerable/id :offer/park.leisure
@@ -135,6 +140,7 @@
          :blueprint/icon "🌽"
          :blueprint/description "Produces food"
          :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
          :blueprint/price 5000
          :blueprint/offerables
          [{:offerable/id :offer/farm.job
@@ -161,11 +167,44 @@
             [:effect.direction/from-actor :resource/money :var/job-rate]
             [:effect.direction/to-actor :resource/food 10]]}]}
 
+        {:blueprint/id :improvement.type/fish-farm
+         :blueprint/label "Fish Farm"
+         :blueprint/icon "🐟"
+         :blueprint/description "Produces food, on water"
+         :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/water}
+         :blueprint/price 7500
+         :blueprint/offerables
+         [{:offerable/id :offer/fish-farm.job
+           :offerable/label "Job"
+           :offerable/icon "💼"
+           :offerable/activity-weights {:citizen/preference.spiritual-activity 0.2
+                                        :citizen/preference.social-activity 0.1
+                                        :citizen/preference.physical-activity 0.6
+                                        :citizen/preference.intellectual-activity 0.1}
+           :offerable/capacity 2
+           :offerable/time-shifts #{:time-shift/morning
+                                    :time-shift/afternoon}
+           :offerable/skill-productivity-weights {:citizen/skill.intellect 0.2
+                                                  :citizen/skill.fitness 0.7
+                                                  :citizen/skill.social 0.1}
+           :offerable/var [{:var/id :var/job-rate
+                            :var/label "Job Rate"
+                            :var/unit [:/ :resource/money :resource/time]}]
+           :offerable/effects
+           [[:effect.direction/from-citizen :resource/time 1]
+            [:effect.direction/to-citizen :resource/money :var/job-rate]
+            [:effect.direction/to-citizen :citizen/physical-stress 0.06]
+            [:effect.direction/to-citizen :citizen/mental-stress 0.01]
+            [:effect.direction/from-actor :resource/money :var/job-rate]
+            [:effect.direction/to-actor :resource/food 12]]}]}
+
         {:blueprint/id :improvement.type/food-market
          :blueprint/label "Food Market"
          :blueprint/icon "🛒"
          :blueprint/description "Actors sell food to Citizens"
          :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
          :blueprint/price 5000
          :blueprint/stocks [{:stock/resource :resource/labour}]
          :blueprint/offerables
@@ -220,6 +259,7 @@
          :blueprint/icon "🚜"
          :blueprint/description "Produces food"
          :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
          :blueprint/price 50000
          :blueprint/offerables
          [{:offerable/id :offer/big-farm.job
@@ -252,6 +292,7 @@
          :blueprint/icon "🎬"
          :blueprint/description "Citizens watch movies to unwind"
          :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
          :blueprint/price 20000
          :blueprint/stocks [{:stock/resource :resource/labour}]
          :blueprint/offerables
@@ -303,6 +344,7 @@
          :blueprint/icon "🏋️"
          :blueprint/description "Citizens work out to build fitness"
          :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
          :blueprint/price 10000
          :blueprint/stocks [{:stock/resource :resource/labour}]
          :blueprint/offerables
@@ -358,6 +400,7 @@
          :blueprint/icon "📚"
          :blueprint/description "A quiet place to read and learn"
          :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
          :blueprint/price 15000
          :blueprint/offerables
          [{:offerable/id :offer/library.reading
@@ -386,6 +429,7 @@
          :blueprint/icon "🍺"
          :blueprint/description "Citizens socialize over a pint"
          :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
          :blueprint/price 15000
          :blueprint/stocks [{:stock/resource :resource/labour}]
          :blueprint/offerables
@@ -437,6 +481,7 @@
          :blueprint/icon "🧖"
          :blueprint/description "Deep relaxation for body and mind"
          :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
          :blueprint/price 30000
          :blueprint/stocks [{:stock/resource :resource/labour}]
          :blueprint/offerables
@@ -491,6 +536,7 @@
          :blueprint/icon "🗿"
          :blueprint/description "It's not good for anything, but looks cool I guess?"
          :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
          :blueprint/price 500000
          :blueprint/offerables []}
         ]
@@ -521,6 +567,17 @@
                       (map (fn [offerable]
                              [(:offerable/id offerable) blueprint])))))
        (into {})))
+
+(defn lot-placement
+  [lot]
+  (if (biome/water? (:lot/elevation lot))
+    :placement/water
+    :placement/land))
+
+(defn placeable?
+  [improvement-type lot]
+  (contains? (:blueprint/placements (blueprints improvement-type))
+             (lot-placement lot)))
 
 (defn offer-active?
   "Var-less offers are always active; offers with vars are active once an amount is set."

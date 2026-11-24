@@ -200,6 +200,7 @@
        [#(:blueprint/user-buildable? (blueprints/blueprints improvement-type))]
        [#(s/owns? tx user-id [:lot/id lot-id])]
        [#(nil? (:lot/improvement (s/by-id tx [:lot/id lot-id] [:lot/improvement])))]
+       [#(blueprints/placeable? improvement-type (s/by-id tx [:lot/id lot-id] [:lot/elevation]))]
        [#(s/can-afford? tx (s/->actor-id tx user-id [:lot/id lot-id])
                         (:blueprint/price (blueprints/blueprints improvement-type)))]])
     :effect

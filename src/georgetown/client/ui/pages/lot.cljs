@@ -147,14 +147,20 @@
 
 (defn build-options-view
   [lot]
-  [:div {:tw "flex flex-wrap gap-1 items-start"}
-   (for [blueprint (->> blueprints/blueprints
-                        vals
-                        (filter :blueprint/user-buildable?)
-                        (sort-by :blueprint/label))]
-     ^{:key (:blueprint/id blueprint)}
-     [build-option-view {:lot lot
-                         :blueprint blueprint}])])
+  (let [placeable-blueprints (->> blueprints/blueprints
+                                  vals
+                                  (filter :blueprint/user-buildable?)
+                                  (filter (fn [blueprint]
+                                            (blueprints/placeable? (:blueprint/id blueprint) lot)))
+                                  (sort-by :blueprint/label))]
+    (if (seq placeable-blueprints)
+      [:div {:tw "flex flex-wrap gap-1 items-start"}
+       (for [blueprint placeable-blueprints]
+         ^{:key (:blueprint/id blueprint)}
+         [build-option-view {:lot lot
+                             :blueprint blueprint}])]
+      [:div {:tw "text-sm text-gray-500"}
+       "Nothing can be built here"])))
 
 (defn lot-income-view
   [lot]

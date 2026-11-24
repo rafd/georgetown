@@ -72,11 +72,14 @@
           :else
           :biome/rainforest))))
 
+(defn water? [elevation]
+  (zero? elevation))
+
 (defn biome
   [elevation humidity]
   (let [temperature (elevation->temperature elevation)]
     (cond
-      (zero? elevation)
+      (water? elevation)
       :biome/water
       (<= temperature 1)
       :biome/tundra

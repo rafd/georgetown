@@ -75,7 +75,11 @@
                            (update :free-lot-ids disj lot-id)
                            (update :investments conj [actor-id lot-id]))
                        memo))
-                   {:free-lot-ids (set (keys free-lots))
+                   {:free-lot-ids (->> free-lots
+                                       (filter (fn [[_lot-id lot]]
+                                                 (blueprints/placeable? :improvement.type/house lot)))
+                                       keys
+                                       set)
                     :investments []})
            :investments))))
 

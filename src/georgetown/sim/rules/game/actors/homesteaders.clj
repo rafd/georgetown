@@ -30,7 +30,10 @@
                               long
                               (max 0))
                           0)]
-    (->> (keys free-lots)
+    (->> free-lots
+         (filter (fn [[_lot-id lot]]
+                   (blueprints/placeable? :improvement.type/homestead lot)))
+         keys
          shuffle
          (take homestead-count))))
 

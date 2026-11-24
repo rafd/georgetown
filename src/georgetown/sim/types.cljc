@@ -69,6 +69,7 @@
    [:blueprint/icon :string]
    [:blueprint/description :string]
    [:blueprint/user-buildable? :boolean]
+   [:blueprint/placements [:set [:enum :placement/land :placement/water]]]
    [:blueprint/price NonNegInt]
    [:blueprint/stocks {:optional true}
     [:vector

@@ -108,17 +108,19 @@
        (into {})))
 
 (defn free-lots [db]
-  (->> (d/q '[:find ?lot-id ?x ?y
+  (->> (d/q '[:find ?lot-id ?x ?y ?elevation
               :where
               [?lot :lot/id ?lot-id]
               [?lot :lot/x ?x]
               [?lot :lot/y ?y]
+              [?lot :lot/elevation ?elevation]
               [(missing? $ ?lot :lot/deed)]
               [(missing? $ ?lot :lot/improvement)]]
             db)
-       (map (fn [[lot-id x y]]
+       (map (fn [[lot-id x y elevation]]
               [lot-id {:lot/x x
-                       :lot/y y}]))
+                       :lot/y y
+                       :lot/elevation elevation}]))
        (into {})))
 
 (defn world-value
