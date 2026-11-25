@@ -170,9 +170,9 @@
    {:lot/id {:dat/type :db.type/uuid
              :dat/unique :dat.unique/identity}
     :lot/x {:dat/type :db.type/long
-            :dat/spec types/PosInt}
+            :dat/spec types/NonNegInt}
     :lot/y {:dat/type :db.type/long
-            :dat/spec types/PosInt}
+            :dat/spec types/NonNegInt}
     :lot/deed {:dat/rel [:dat.rel/one :entity/deed :deed/id]}
     :lot/improvement {:dat/rel [:dat.rel/one :entity/improvement :improvement/id]}
     :lot/elevation {:dat/type :db.type/float

@@ -130,7 +130,7 @@
                   [0 1])
         threshold-water (fn [e]
                           (if (<= e 0.003)
-                            0
+                            0.0
                             e))
         final (->> gaussified
                    (mapv rescale)
