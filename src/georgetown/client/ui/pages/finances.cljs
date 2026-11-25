@@ -67,21 +67,31 @@
                                 ;; already per-day (charged once, on the night tick)
                                 :total (- (:loan/daily-payment-amount loan))})))]
     (concat lot-lines
-            debt-lines
-            [{:type ::demurrage
-              :id ::demurrage
-              :label "eq"
-              ;; stabilization payment is per-tick; show per-day
-              :total (cashflow/per-day-total
-                       (->> @state/private-stats-history
-                            (take time/ticks-per-day)
-                            (map :stats.private/stabilization-payment)))}])))
+            debt-lines)))
+
+(defn equalization-total []
+  ;; stabilization payment is per-tick; show per-day
+  (cashflow/per-day-total
+    (->> @state/private-stats-history
+         (take time/ticks-per-day)
+         (map :stats.private/stabilization-payment))))
+
+(defn pre-equalization-total
+  [lines]
+  (->> lines
+       (map :total)
+       (reduce +)))
 
 (defn cashflow-table []
   [table/sortable-table
    {:table/caption "amounts per day"
     :table/rows (cashflow-lines)
     :table/row-key :id
+    :table/footer-row-attributes (fn [footer-index]
+                                   ;; eq row is the middle footer row
+                                   (if (= 1 footer-index)
+                                     {}
+                                     {:tw "font-bold"}))
     :table/columns
     [{:column/key :column/lot
       :column/label "Lot"
@@ -92,13 +102,15 @@
                          [lot-link lot label]
                          ::loan
                          [:a {:href (pages/path-for [:page/bank {:island-id @state/island-id}])}
-                          label]
-                         ::demurrage
+                          label]))
+      :column/footers [(fn [_]
+                         "Totals")
+                       (fn [_]
                          [ui/label-with-info
-                          label
-                          "to stabilize the economy and discourage cash hoarding, the government may charge a demurrage fee on cash balances, or provide interest"]))
-      :column/footer (fn [_]
-                       "Totals")}
+                          "eq"
+                          "to stabilize the economy and discourage cash hoarding, the government may charge a demurrage fee on cash balances, or provide interest"])
+                       (fn [_]
+                         "Net Income")]}
      {:column/key :column/improvement
       :column/value (fn [line]
                       (str (:improvement/type (:improvement line))))
@@ -111,11 +123,11 @@
       :column/value :deed-rate
       :column/render (fn [line]
                        (ui/format (:deed-rate line) 2))
-      :column/footer (fn [lines]
-                       (ui/format (->> lines
-                                       (map :deed-rate)
-                                       (reduce +))
-                                  2))}
+      :column/footers [(fn [lines]
+                         (ui/format (->> lines
+                                         (map :deed-rate)
+                                         (reduce +))
+                                    2))]}
      {:column/key :column/expenses
       :column/label "Expenses"
       :column/alignment :alignment/right
@@ -123,12 +135,12 @@
                       (:offer/net-amount (:expense-offer line)))
       :column/render (fn [line]
                        [offer-cell (:expense-offer line)])
-      :column/footer (fn [lines]
-                       (ui/format (->> lines
-                                       (map :expense-offer)
-                                       (map :offer/net-amount)
-                                       (reduce +))
-                                  2))}
+      :column/footers [(fn [lines]
+                         (ui/format (->> lines
+                                         (map :expense-offer)
+                                         (map :offer/net-amount)
+                                         (reduce +))
+                                    2))]}
      {:column/key :column/revenues
       :column/label "Revenues"
       :column/alignment :alignment/right
@@ -136,22 +148,25 @@
                       (:offer/net-amount (:revenue-offer line)))
       :column/render (fn [line]
                        [offer-cell (:revenue-offer line)])
-      :column/footer (fn [lines]
-                       (ui/format (->> lines
-                                       (map :revenue-offer)
-                                       (map :offer/net-amount)
-                                       (reduce +))
-                                  2))}
+      :column/footers [(fn [lines]
+                         (ui/format (->> lines
+                                         (map :revenue-offer)
+                                         (map :offer/net-amount)
+                                         (reduce +))
+                                    2))]}
      {:column/key :column/income
       :column/label "Income"
       :column/alignment :alignment/right
       :column/value :total
       :column/render (fn [line]
                        [cashflow/amount (:total line)])
-      :column/footer (fn [lines]
-                       [cashflow/amount (->> lines
-                                    (map :total)
-                                    (reduce +))])}]}])
+      :column/footers [(fn [lines]
+                         [cashflow/amount (pre-equalization-total lines)])
+                       (fn [_]
+                         [cashflow/amount (equalization-total)])
+                       (fn [lines]
+                         [cashflow/amount (+ (pre-equalization-total lines)
+                                             (equalization-total))])]}]}])
 
 (defn financial-report-view []
   [:section

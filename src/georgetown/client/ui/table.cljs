@@ -73,6 +73,7 @@
            table/rows
            table/row-key
            table/row-attributes
+           table/footer-row-attributes
            table/initial-sort]}]
   (r/with-let [sort-state (r/atom initial-sort)]
     (let [{:keys [sort/column-key sort/direction]} @sort-state
@@ -102,12 +103,21 @@
                  ^{:key (:column/key column)}
                  [:td {:tw (cell-class column)}
                   (cell-content column row)]))]))]
-       (when (some :column/footer columns)
-         [:tfoot
-          [:tr {:tw "font-bold"}
-           (doall
-             (for [column columns]
-               ^{:key (:column/key column)}
-               [:td {:tw (cell-class column)}
-                (when-let [footer (:column/footer column)]
-                  (footer rows))]))]])])))
+       (let [footer-count (->> columns
+                               (map (fn [column]
+                                      (count (:column/footers column))))
+                               (apply max 0))]
+         (when (pos? footer-count)
+           [:tfoot
+            (doall
+              (for [footer-index (range footer-count)]
+                ^{:key footer-index}
+                [:tr (if footer-row-attributes
+                       (footer-row-attributes footer-index)
+                       {:tw "font-bold"})
+                 (doall
+                   (for [column columns]
+                     ^{:key (:column/key column)}
+                     [:td {:tw (cell-class column)}
+                      (when-let [footer (get (:column/footers column) footer-index)]
+                        (footer rows))]))]))]))])))

@@ -27,7 +27,7 @@
                     1 pos-color
                     0 zero-color
                     -1 neg-color))
-        height 20
+        height 32
         width (* x-count bar-width)
         ->x (make-interpolator [0 x-count] [0 width])
         ->y (make-interpolator [y-min y-max]
@@ -81,20 +81,35 @@
   [sparkline {:y-line 0 :bar-width 1} values])
 
 (defn multi-sparkline
-  [& datasets]
-  (let [bar-width 2
-        bar-height 25
+  "Optional first arg: opts map.
+   {:baseline :dynamic} sets the baseline to the min value (instead of 0)."
+  [& args]
+  (let [[opts datasets] (if (map? (first args))
+                          [(first args) (rest args)]
+                          [{} args])
+        dynamic-baseline? (= :dynamic (:baseline opts))
+        bar-width 2
+        bar-height 32
         x-range (count (first datasets))
         right-pad 0
         width (+ (* x-range bar-width) right-pad)
         height bar-height
         colors ["#0000ff" "#9999ff"]
-        ;; all-zero (or empty) data would divide by zero
-        y-range (let [max-value (apply max 0 (flatten datasets))]
-                  (if (pos? max-value)
-                    max-value
+        present-values (remove nil? (flatten datasets))
+        y-min (if (and dynamic-baseline? (seq present-values))
+                (apply min present-values)
+                0)
+        ;; all-equal (or empty) data would divide by zero
+        y-max (apply max y-min present-values)
+        y-range (let [value-range (- y-max y-min)]
+                  (if (pos? value-range)
+                    value-range
                     1))
-        y-factor (/ height y-range)]
+        ;; with a dynamic baseline, keep min bars visible
+        min-bar-height (if dynamic-baseline? 1 0)
+        y-factor (/ (- height min-bar-height) y-range)
+        ->bar-height (fn [value]
+                       (max 0 (+ min-bar-height (* y-factor (- value y-min)))))]
     [:div {:tw "flex gap-2px"}
      [:svg {:style {:width (str width "px")
                     :height (str height "px")}}
@@ -108,9 +123,9 @@
            ^{:key i}
            [:rect {:fill (get colors (dec (- (count datasets) dataset-index)))
                    :width bar-width
-                   :height (max 0 (* y-factor value))
+                   :height (->bar-height value)
                    :x (* i bar-width)
-                   :y (- height (* y-factor value))}])])
+                   :y (- height (->bar-height value))}])])
       ;; placing labels at position in graph
       ;; overlapping, so for now, disable
       #_[:g
@@ -130,12 +145,17 @@
                       0
                       2)]
        [:div {:tw "flex flex-col text-right tabular-nums -mt-2px justify-between"}
-        (for [[dataset-index value] (->> datasets
-                                         (map first)
-                                         (sort >)
-                                         (map-indexed vector))]
-          ^{:key dataset-index}
-          [:div {:style {:font-size "0.5rem" :line-height 1}}
+        (for [[label-index [value bound?]]
+              (let [current-labels (map (fn [value] [value false])
+                                        (sort > (map first datasets)))]
+                (map-indexed vector
+                             (if dynamic-baseline?
+                               (concat [[y-max true]] current-labels [[y-min true]])
+                               current-labels)))]
+          ^{:key label-index}
+          [:div {:style {:font-size "0.5rem"
+                         :line-height 1
+                         :opacity (if bound? 0.5 1)}}
            (ui/format value sig-figs)])])]))
 
 (defn bar-graph-view [& values]

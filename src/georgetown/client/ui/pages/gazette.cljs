@@ -6,7 +6,8 @@
     [georgetown.sim.types :as types]
     [georgetown.client.ui.dataviz :as dataviz]
     [georgetown.client.ui.map :as map]
-    [georgetown.client.ui.common :as ui]))
+    [georgetown.client.ui.common :as ui]
+    [reagent.core :as r]))
 
 (defn x-stats [path]
   (x/select path @state/public-stats-history))
@@ -19,10 +20,25 @@
    :resource/shelter {:label "unhoused"
                       :stat :sim.out/unhoused-count}})
 
+(defonce baseline (r/atom :dynamic))
+
+(defn baseline-toggle []
+  [:div {:tw "flex text-xs"}
+   (doall
+     (for [[value label] [[:zero "from zero"] [:dynamic "fit"]]]
+       ^{:key value}
+       [:button {:tw (if (= value @baseline)
+                       "px-1 bg-gray-500 text-white"
+                       "px-1 bg-gray-200")
+                 :on-click (fn [] (reset! baseline value))}
+        label]))])
+
 (defn stats-view
   [island]
   [:section
-   [:h1 "Census and Market Report"]
+   [:div {:tw "flex justify-between items-center gap-2"}
+    [:h1 "Census and Market Report"]
+    [baseline-toggle]]
    (when-let [stats (:island/public-stats island)]
      [:table {:tw "text-sm"
               :style {:border-collapse "separate"
@@ -55,13 +71,13 @@
           [ui/value (ui/format (:sim.out/stabilization-rate stats) 4)]]]
         [:td
          [:span {:tw "text-xs"} "total"]
-         [dataviz/multi-sparkline (x-stats [x/ALL :sim.out/net-money-balance])]
+         [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/net-money-balance])]
          [:span {:tw "text-xs"} "oligarchs"]
-         [dataviz/multi-sparkline (x-stats [x/ALL :sim.out/oligarch-money-balance])]
+         [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/oligarch-money-balance])]
          [:span {:tw "text-xs"} "citizens"]
-         [dataviz/multi-sparkline (x-stats [x/ALL :sim.out/total-citizen-savings])]
+         [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/total-citizen-savings])]
          [:span {:tw "text-xs"} "government"]
-         [dataviz/multi-sparkline (x-stats [x/ALL :sim.out/government-money-balance])]
+         [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/government-money-balance])]
          [:span {:tw "text-xs"} "ratio"]
          [dataviz/sparkline
           {:y-min 0 :y-max 1 :y-line 0.5 :bar-width 2}
@@ -76,7 +92,7 @@
         [:td {:tw "text-right"}
          [ui/resource-amount (:sim.out/population stats) 0 :resource/citizen]]
         [:td
-         [dataviz/multi-sparkline (x-stats [x/ALL :sim.out/population])]]]
+         [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/population])]]]
        [:tr
         [:td {:tw "align-top"} "stress"]
         [:td {:tw "text-right align-top"}
@@ -98,7 +114,7 @@
         [:td {:tw "text-right"}
          [ui/resource-amount (:sim.out/joy stats) 0 :resource/joy]]
         [:td
-         [dataviz/multi-sparkline (x-stats [x/ALL :sim.out/joy])]]]
+         [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/joy])]]]
        [:tr
         [:td {:tw "align-top"} "work"]
         [:td {:tw "text-right align-top"}
@@ -123,10 +139,12 @@
         [:td
          [:span {:tw "text-xs"} "seeking, seekers hired"]
          [dataviz/multi-sparkline
+          {:baseline @baseline}
           (x-stats [x/ALL :sim.out/job-seekers-employed-count])
           (x-stats [x/ALL :sim.out/job-seeker-count])]
          [:span {:tw "text-xs"} "openings, filled"]
          [dataviz/multi-sparkline
+          {:baseline @baseline}
           (x-stats [x/ALL :sim.out/employed-count])
           (x-stats [x/ALL :sim.out/job-openings])]]]
        (doall
@@ -162,22 +180,35 @@
                   [ui/label-with-info
                    "citizen stock"
                    "total food held by citizens"]
-                  [ui/resource-amount (:sim.out/total-citizen-food stats) 0 :resource/food]])]
+                  [ui/resource-amount (:sim.out/total-citizen-food stats) 0 :resource/food]])
+               (when (= :resource/food resource-id)
+                 [:div {:tw kv-row-tw}
+                  [ui/label-with-info
+                   "total stock"
+                   "total food held by actors and citizens"]
+                  [ui/resource-amount (:sim.out/total-food stats) 0 :resource/food]])]
               [:td
                [:span {:tw "text-xs"} (:label in-need)]
-               [dataviz/multi-sparkline (x-stats [x/ALL (:stat in-need)])]
+               [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL (:stat in-need)])]
                [:span {:tw "text-xs"} "supply, demand"]
                [dataviz/multi-sparkline
+                {:baseline @baseline}
                 (x-stats [x/ALL :sim.out/resources resource-id :supply])
                 (x-stats [x/ALL :sim.out/resources resource-id :available-supply])]
                [:span {:tw "text-xs"} "price"]
                [dataviz/multi-sparkline
+                {:baseline @baseline}
                 (x-stats [x/ALL :sim.out/resources resource-id :clearing-price])]
                (when (= :resource/food resource-id)
                  [:<>
                   [:span {:tw "text-xs"} "citizen stock"]
                   [dataviz/multi-sparkline
-                   (x-stats [x/ALL :sim.out/total-citizen-food])]])]])))]])])
+                   {:baseline @baseline}
+                   (x-stats [x/ALL :sim.out/total-citizen-food])]
+                  [:span {:tw "text-xs"} "total stock"]
+                  [dataviz/multi-sparkline
+                   {:baseline @baseline}
+                   (x-stats [x/ALL :sim.out/total-food])]])]])))]])])
 
 (defn page
   [_]

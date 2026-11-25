@@ -41,6 +41,16 @@
            event-type)
       0))
 
+(defn actor-food-total [db]
+  (or (d/q '[:find (sum ?amount) .
+             :with ?stock
+             :where
+             [_ :actor/stocks ?stock]
+             [?stock :stock/resource :resource/food]
+             [?stock :stock/amount ?amount]]
+           db)
+      0.0))
+
 (defn citizen-stats
   [citizens-by-id]
   (let [citizens (vals citizens-by-id)]
@@ -89,7 +99,8 @@
 
 (defn island-public-stats
   [db]
-  (let [epoch (island/epoch db)]
+  (let [epoch (island/epoch db)
+        citizen-out (citizen-stats (view/citizens db (concat view/citizen-pattern view/citizen-stress-attributes)))]
     (->> (merge
            {:sim.out/epoch epoch
             :sim.out/shift (island/shift db)
@@ -98,7 +109,9 @@
             :sim.out/emigrations (event-count db (inc epoch) :event.type/citizen-emigrated)
             :sim.out/resources {:resource/food (island/market-stats db :resource/food)
                                 :resource/shelter (island/market-stats db :resource/shelter)}}
-           (citizen-stats (view/citizens db (concat view/citizen-pattern view/citizen-stress-attributes)))
+           {:sim.out/total-food (+ (actor-food-total db)
+                                   (:sim.out/total-citizen-food citizen-out))}
+           citizen-out
            (money-stats db)
            (labour-stats db))
          ;; transit is struggling with bignums(?)
