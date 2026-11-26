@@ -67,9 +67,10 @@
         days-of-savings (days-of-savings (+ savings-after
                                             (* food-after (or food-price 0.0)))
                                          prices)
+        ;; log, not saturating: marginal value of a day of savings is 1/(1 + days),
+        ;; so a wage matters both when broke and with weeks of savings
         security-term (* (:citizen/preference.security citizen)
-                         (/ days-of-savings
-                            (+ days-of-savings constants/security-halfway-days)))
+                         (Math/log (+ 1.0 days-of-savings)))
         activity-term (->> (:offerable/activity-weights offerable)
                            (map (fn [[preference weight]]
                                   (* (get citizen preference 0.0)

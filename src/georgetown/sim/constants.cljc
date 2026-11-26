@@ -20,13 +20,10 @@
 (def event-retention-ticks (* 2 time/ticks-per-year))
 
 ;; shift-allocation joy weights
-(def joy-weight-security 5.0)
+(def joy-weight-security 2.0)
 (def joy-weight-activity 0.25)
 (def joy-weight-self-improvement 1.0)
 (def joy-weight-stress 2.0)
-;; days of savings at which the security term reaches half its maximum;
-;; low, so that one shift's wage matters to a citizen with no savings
-(def security-halfway-days 3.0)
 ;; citizens with fewer days of savings than this count as job seekers (stats only)
 (def job-seeker-days 30.0)
 
