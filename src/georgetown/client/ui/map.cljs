@@ -10,6 +10,10 @@
 
 (def tile-size 4)
 
+;; must be less than georgetown.server.scheduler/tick-period;
+;; the rest of the tick is time spent at a lot
+(def citizen-move-seconds 4)
+
 (defn ->color [x]
   (str "oklch(50% 70% " (hash x) ")"))
 
@@ -17,6 +21,64 @@
   (r/with-let [v (state/exec-atom! :query/version {})]
     [:a {:href "https://github.com/rafd/georgetown"}
      "v." (or (:version @v) "???")]))
+
+(defn citizen-positions
+  [island]
+  (let [improvement-id->lot (->> (:island/lots island)
+                                 (filter :lot/improvement)
+                                 (map (fn [lot]
+                                        [(:improvement/id (:lot/improvement lot)) lot]))
+                                 (into {}))]
+    (->> (:island/citizens island)
+         (map (fn [citizen]
+                (let [lot (-> citizen
+                              (get-in [:citizen/offer :improvement/_offers :improvement/id])
+                              improvement-id->lot)]
+                  {:citizen/id (:citizen/id citizen)
+                   :citizen/name (:citizen/name citizen)
+                   :lot/x (:lot/x lot)
+                   :lot/y (:lot/y lot)}))))))
+
+(defn jitter
+  "Stable offset within a tile, 0.15..0.85 on each axis"
+  [citizen-id]
+  (let [seed (hash citizen-id)]
+    [(+ 0.15 (* 0.7 (/ (mod seed 997) 997)))
+     (+ 0.15 (* 0.7 (/ (mod (quot seed 997) 991) 991)))]))
+
+(defn citizen-dot
+  [position]
+  ;; idle citizens fade out where they last were, rather than jumping to 0,0
+  (r/with-let [last-lot (atom nil)]
+    (let [{:lot/keys [x y]} position
+          [lot-x lot-y] (if x
+                          (reset! last-lot [x y])
+                          (or @last-lot [0 0]))
+          [dx dy] (jitter (:citizen/id position))]
+      [:div.citizen
+       {:title (ui/citizen-display-name position)
+        :style {:position "absolute"
+                :top 0
+                :left 0
+                :width "0.4em"
+                :height "0.4em"
+                :margin "-0.2em 0 0 -0.2em"
+                :border-radius "50%"
+                :background "white"
+                :border "1px solid #333"
+                :pointer-events "none"
+                :opacity (if x 1 0)
+                :transform (str "translate("
+                                (* tile-size (+ 1 lot-x dx)) "em, "
+                                (* tile-size (+ 1 lot-y dy)) "em)")
+                :transition (str "transform " citizen-move-seconds "s ease-in-out, opacity 0.5s")}}])))
+
+(defn citizens-layer
+  [island]
+  [:div.citizens {:tw "absolute inset-0 pointer-events-none z-10"}
+   (for [position (citizen-positions island)]
+     ^{:key (:citizen/id position)}
+     [citizen-dot position])])
 
 (defn map-view []
   [:div.wrapper {:tw "relative w-60% h-screen bg-blue-500"}
@@ -153,7 +215,8 @@
                                [ui/pie {:tw "w-0.6rem h-0.6rem"
                                         :bg-color "#333"
                                         :fg-color "green"}
-                                (:offer/utilization offer)]]])]])])]))]))]]]))])
+                                (:offer/utilization offer)]]])]])])]))]))
+          [citizens-layer island]]]]))])
 
 (defn page-wrapper
   [sidebar]

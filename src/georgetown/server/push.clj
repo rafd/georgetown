@@ -44,7 +44,10 @@
                            :actor/type
                            :actor/bankrupt?
                            {:user/_actors [:user/id]}]}
-                 {:island/citizens [*]}
+                 {:island/citizens [*
+                                    {:citizen/offer [:offer/id
+                                                     :offer/type
+                                                     {:improvement/_offers [:improvement/id]}]}]}
                  {:island/lots
                   [:lot/id
                    :lot/x
