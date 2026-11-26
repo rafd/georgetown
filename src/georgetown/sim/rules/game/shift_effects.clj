@@ -2,6 +2,7 @@
   (:require
     [datascript.core :as d]
     [georgetown.sim.blueprints :as blueprints]
+    [georgetown.sim.citizen :as citizen]
     [georgetown.sim.constants :as constants]
     [georgetown.sim.environment :as environment]
     [georgetown.sim.production :as production]
@@ -134,6 +135,13 @@
   :then
   [:tr/update ?market :market/stats assoc :production ?production])
 
+(defn offer-lot
+  [offer]
+  (-> offer
+      :improvement/_offers
+      :lot/_improvement
+      first))
+
 (defn grown-skill-level
   [{:keys [level talent weight]}]
   (math/clamp01 (+ level
@@ -143,17 +151,21 @@
                       (- 1 level)))))
 
 (defn attribute-changes
-  "[attribute value] per changed citizen attribute: skills grow with practice, then the offer's stress and skill effects apply"
+  "[attribute value] per changed citizen attribute: skills grow with practice, travel adds physical stress, then the offer's stress and skill effects apply"
   [db citizen-eid offer-eid]
   (let [citizen (d/entity db citizen-eid)
         offer (d/entity db offer-eid)
+        travel-stress (citizen/travel-stress (:citizen/lot citizen) (offer-lot offer))
         offerable (blueprints/offerables (:offer/type offer))
         grown-skills (->> (:offerable/skill-productivity-weights offerable)
                           (map (fn [[skill weight]]
                                  [skill (grown-skill-level {:level (get citizen skill)
                                                             :talent (get citizen (blueprints/skill->talent skill))
                                                             :weight weight})]))
-                          (into {}))]
+                          (into {}))
+        ;; not clamped here, so it combines with the offer's own physical stress like in allocate/citizen-offer-joy
+        travelled (assoc grown-skills
+                    :citizen/physical-stress (+ (:citizen/physical-stress citizen) travel-stress))]
     (->> (:offerable/effects offerable)
          (filter (fn [[direction target _amount]]
                    (and (= :effect.direction/to-citizen direction)
@@ -161,7 +173,9 @@
          (reduce (fn [memo [_direction target _amount :as effect]]
                    (assoc memo target (math/clamp01 (+ (get memo target (get citizen target))
                                                        (blueprints/resolve-effect-amount offer effect)))))
-                 grown-skills)
+                 travelled)
+         (map (fn [[attribute value]]
+                [attribute (math/clamp01 value)]))
          vec)))
 
 (defn attribute-tx

@@ -47,7 +47,8 @@
                  {:island/citizens [*
                                     {:citizen/offer [:offer/id
                                                      :offer/type
-                                                     {:improvement/_offers [:improvement/id]}]}]}
+                                                     {:improvement/_offers [:improvement/id]}]}
+                                    {:citizen/lot [:lot/x :lot/y]}]}
                  {:island/lots
                   [:lot/id
                    :lot/x

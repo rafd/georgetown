@@ -49,7 +49,8 @@
 (defn citizen-offer-joy
   "Joy a citizen expects from spending the current shift on an offer
   (nil = idle, which at night means going unhoused: :idle-stress).
-  Ending the shift unable to afford the next meal counts as expected hunger stress."
+  Ending the shift unable to afford the next meal counts as expected hunger stress.
+  Travelling from the citizen's lot to the offer's lot counts as physical stress."
   [citizen offer {:keys [idle-stress food-price] :as prices}]
   (let [offerable (blueprints/offerables (:offer/type offer))
         weights (:offerable/skill-productivity-weights offerable)
@@ -63,6 +64,9 @@
                                        (< savings-after (or food-price 0.0)))
                                 constants/hungry-stress-increase
                                 0.0))
+        travel-stress (if offer
+                        (citizen/travel-stress (:citizen/lot citizen) (:offer/lot offer))
+                        0.0)
         ;; food in stock is valued as meals that no longer need to be bought
         days-of-savings (days-of-savings (+ savings-after
                                             (* food-after (or food-price 0.0)))
@@ -97,12 +101,16 @@
                                                         (min (- 1 stress)))]
                                          (* (- 1 (get citizen preference))
                                             (- change)))))
-                                (reduce + 0.0))]
+                                (reduce + 0.0))
+        ;; not clamped like stress-relief-term, so travel still counts at stress 0 or 1;
+        ;; otherwise all equal offers tie and citizens swap lots at random
+        travel-term (* (- 1 (:citizen/preference.physical-stress citizen))
+                       (- travel-stress))]
     (max 0.0
          (+ (* constants/joy-weight-security security-term)
             (* constants/joy-weight-activity activity-term)
             (* constants/joy-weight-self-improvement self-improvement-term)
-            (* constants/joy-weight-stress stress-relief-term)))))
+            (* constants/joy-weight-stress (+ stress-relief-term travel-term))))))
 
 (defn greedy-allocations
   "Feasible {citizen-id offer-id}, highest coefficient first"
@@ -435,4 +443,61 @@
                              :allocate/wage 8
                              :allocate/capacity 1}]
        :allocate.in/actor-budgets {:actor-1 1000}})
-    := {:bookworm :reading}))
+    := {:bookworm :reading}
+
+    "nearer of two equal jobs wins"
+    (allocate-shift
+      (merge prices
+             {:allocate.in/citizens [(assoc base-citizen
+                                       :citizen/id :a
+                                       :citizen/lot {:lot/x 0
+                                                     :lot/y 0})]
+              :allocate.in/offers [(assoc job-offer
+                                     :offer/id :far
+                                     :offer/lot {:lot/x 10
+                                                 :lot/y 10})
+                                   (assoc job-offer
+                                     :offer/id :near
+                                     :offer/lot {:lot/x 1
+                                                 :lot/y 0})]
+              :allocate.in/actor-budgets {:actor-1 1000}}))
+    := {:a :near}
+
+    "a far job that pays much more still wins"
+    (allocate-shift
+      (merge prices
+             {:allocate.in/citizens [(assoc base-citizen
+                                       :citizen/id :a
+                                       :citizen/lot {:lot/x 0
+                                                     :lot/y 0})]
+              :allocate.in/offers [(assoc job-offer
+                                     :offer/id :far
+                                     :offer/amount 50
+                                     :allocate/wage 50
+                                     :offer/lot {:lot/x 10
+                                                 :lot/y 10})
+                                   (assoc job-offer
+                                     :offer/id :near
+                                     :offer/lot {:lot/x 1
+                                                 :lot/y 0})]
+              :allocate.in/actor-budgets {:actor-1 1000}}))
+    := {:a :far}
+
+    "travel counts when stress is already at its limit"
+    (allocate-shift
+      (merge prices
+             {:allocate.in/citizens [(assoc base-citizen
+                                       :citizen/id :a
+                                       :citizen/physical-stress 1.0
+                                       :citizen/lot {:lot/x 0
+                                                     :lot/y 0})]
+              :allocate.in/offers [(assoc job-offer
+                                     :offer/id :far
+                                     :offer/lot {:lot/x 10
+                                                 :lot/y 10})
+                                   (assoc job-offer
+                                     :offer/id :near
+                                     :offer/lot {:lot/x 0
+                                                 :lot/y 0})]
+              :allocate.in/actor-budgets {:actor-1 1000}}))
+    := {:a :near}))

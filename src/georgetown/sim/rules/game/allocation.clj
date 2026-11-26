@@ -194,6 +194,16 @@
   :then
   [:db/retract ?citizen :citizen/tags :citizen.tag/unhoused])
 
+;; after shift-effects/attribute-effects, whose travel stress starts from the previous lot
+(tr/defrule relocate
+  "Citizens end the shift at the lot of their assigned offer"
+  :what
+  [?citizen :citizen/offer ?offer]
+  [?improvement :improvement/offers ?offer]
+  [?lot :lot/improvement ?improvement]
+  :then
+  [:db/add ?citizen :citizen/lot ?lot])
+
 (tr/defrule unhoused->stress
   "At night, unhoused citizens become stressed"
   :what

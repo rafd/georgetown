@@ -122,7 +122,10 @@
                                            :citizen-state/mental-stress (:citizen/mental-stress citizen)
                                            :citizen-state/tags (:citizen/tags citizen)
                                            :citizen-state/last-activity (get-in citizen [:citizen/offer :offer/type]
-                                                                                :activity/idle)}]))
+                                                                                :activity/idle)
+                                           ;; idle citizens keep their lot, but did nothing there
+                                           :citizen-state/lot-id (when (:citizen/offer citizen)
+                                                                   (get-in citizen [:citizen/lot :lot/id]))}]))
                                   (into {}))}))
 
 (defn money-stats

@@ -38,6 +38,15 @@
        (keep (fn [[delta-x delta-y]]
                (get lots-by-position [(+ x delta-x) (+ y delta-y)])))))
 
+(defn lot-distance
+  "Manhattan distance; 0 when either lot is unknown"
+  [from to]
+  (if (and from
+           to)
+    (+ (Math/abs (- (:lot/x from) (:lot/x to)))
+       (Math/abs (- (:lot/y from) (:lot/y to))))
+    0))
+
 (defn slope
   "max elevation difference to a neighbour lot (1.0 = 4000 m)"
   [lot neighbour-lots]
@@ -239,6 +248,10 @@
    [:factor/season (wild-season-factor site day)]])
 
 (rcf/tests
+  "lot-distance"
+  (lot-distance {:lot/x 1 :lot/y 2} {:lot/x 4 :lot/y 0}) := 5
+  (lot-distance nil {:lot/x 4 :lot/y 0}) := 0
+
   "piecewise-linear"
   (piecewise-linear crop-temperature-curve 0) := 0.0
   (piecewise-linear crop-temperature-curve 10) := 0.5

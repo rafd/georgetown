@@ -1,6 +1,8 @@
 (ns georgetown.sim.citizen
   (:require
     [dat.uuid :as uuid]
+    [georgetown.sim.constants :as constants]
+    [georgetown.sim.environment :as environment]
     [georgetown.sim.schema :as schema]
     [georgetown.sim.time :as time]
     [georgetown.sim.util.math :as math]))
@@ -53,3 +55,8 @@
 
 #_(random ::schema/generator-immigrant)
 #_(random ::schema/generator-baby)
+
+(defn travel-stress
+  [from-lot to-lot]
+  (* constants/travel-stress-per-lot
+     (environment/lot-distance from-lot to-lot)))

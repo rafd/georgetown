@@ -24,20 +24,13 @@
 
 (defn citizen-positions
   [island]
-  (let [improvement-id->lot (->> (:island/lots island)
-                                 (filter :lot/improvement)
-                                 (map (fn [lot]
-                                        [(:improvement/id (:lot/improvement lot)) lot]))
-                                 (into {}))]
-    (->> (:island/citizens island)
-         (map (fn [citizen]
-                (let [lot (-> citizen
-                              (get-in [:citizen/offer :improvement/_offers :improvement/id])
-                              improvement-id->lot)]
-                  {:citizen/id (:citizen/id citizen)
-                   :citizen/name (:citizen/name citizen)
-                   :lot/x (:lot/x lot)
-                   :lot/y (:lot/y lot)}))))))
+  (->> (:island/citizens island)
+       (map (fn [citizen]
+              {:citizen/id (:citizen/id citizen)
+               :citizen/name (:citizen/name citizen)
+               :citizen/idle? (nil? (:citizen/offer citizen))
+               :lot/x (get-in citizen [:citizen/lot :lot/x])
+               :lot/y (get-in citizen [:citizen/lot :lot/y])}))))
 
 (defn jitter
   "Stable offset within a tile, 0.15..0.85 on each axis"
@@ -48,30 +41,29 @@
 
 (defn citizen-dot
   [position]
-  ;; idle citizens fade out where they last were, rather than jumping to 0,0
-  (r/with-let [last-lot (atom nil)]
-    (let [{:lot/keys [x y]} position
-          [lot-x lot-y] (if x
-                          (reset! last-lot [x y])
-                          (or @last-lot [0 0]))
-          [dx dy] (jitter (:citizen/id position))]
-      [:div.citizen
-       {:title (ui/citizen-display-name position)
-        :style {:position "absolute"
-                :top 0
-                :left 0
-                :width "0.4em"
-                :height "0.4em"
-                :margin "-0.2em 0 0 -0.2em"
-                :border-radius "50%"
-                :background "white"
-                :border "1px solid #333"
-                :pointer-events "none"
-                :opacity (if x 1 0)
-                :transform (str "translate("
-                                (* tile-size (+ 1 lot-x dx)) "em, "
-                                (* tile-size (+ 1 lot-y dy)) "em)")
-                :transition (str "transform " citizen-move-seconds "s ease-in-out, opacity 0.5s")}}])))
+  (let [{:lot/keys [x y]} position
+        [dx dy] (jitter (:citizen/id position))]
+    [:div.citizen
+     {:title (ui/citizen-display-name position)
+      :style {:position "absolute"
+              :top 0
+              :left 0
+              :width "0.4em"
+              :height "0.4em"
+              :margin "-0.2em 0 0 -0.2em"
+              :border-radius "50%"
+              :background "white"
+              :border "1px solid #333"
+              :pointer-events "none"
+              ;; citizens without a lot have not been assigned yet
+              :opacity (cond
+                         (nil? x) 0
+                         (:citizen/idle? position) 0.4
+                         :else 1)
+              :transform (str "translate("
+                              (* tile-size (+ 1 (or x 0) dx)) "em, "
+                              (* tile-size (+ 1 (or y 0) dy)) "em)")
+              :transition (str "transform " citizen-move-seconds "s ease-in-out, opacity 0.5s")}}]))
 
 (defn citizens-layer
   [island]

@@ -60,20 +60,36 @@
          minimum maximum sig-figs]))]])
 
 (defn activity-cell
-  [activity]
+  [{:citizen-state/keys [last-activity lot-id]}]
   (cond
-    (nil? activity)
+    (nil? last-activity)
     nil
-    (= :activity/idle activity)
+    (= :activity/idle last-activity)
     [:span {:tw "text-gray-400"
             :title "idle"}
      "·"]
     :else
-    (when-let [offerable (blueprints/offerables activity)]
-      (let [blueprint (blueprints/offerable-id->blueprint activity)]
-        [:span {:title (str (:blueprint/label blueprint) ": " (:offerable/label offerable))}
-         (:blueprint/icon blueprint)
-         (:offerable/icon offerable)]))))
+    (when-let [offerable (blueprints/offerables last-activity)]
+      (let [blueprint (blueprints/offerable-id->blueprint last-activity)
+            lot (when lot-id
+                  (->> (:island/lots @state/island)
+                       (filter (fn [candidate]
+                                 (= lot-id (:lot/id candidate))))
+                       first))
+            title (str (:blueprint/label blueprint) ": " (:offerable/label offerable)
+                       (when lot
+                         (str " @ " (:lot/x lot) "," (:lot/y lot))))
+            icons [:<>
+                   (:blueprint/icon blueprint)
+                   (:offerable/icon offerable)]]
+        ;; older history entries have no lot
+        (if lot
+          [:a {:title title
+               :href (pages/path-for [:page/lot {:island-id @state/island-id
+                                                 :lot-id lot-id}])}
+           icons]
+          [:span {:title title}
+           icons])))))
 
 (defn day-tag-count-cell
   [day-states tag]
@@ -130,7 +146,7 @@
                (for [shift time/shift-order]
                  ^{:key shift}
                  [:td {:tw "text-center"}
-                  [activity-cell (:citizen-state/last-activity (shift->tick-state shift))]])
+                  [activity-cell (shift->tick-state shift)]])
                [:td {:tw "text-right tabular-nums"}
                 ;; day-states are in epoch order, so last = end of day
                 (ui/format (:citizen-state/savings (second (last day-states))) 0)]

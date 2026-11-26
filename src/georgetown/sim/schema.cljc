@@ -92,6 +92,8 @@
                        :dat/cardinality :dat.cardinality/many}
         ;; the time offer assigned for the current shift; absent when idle
         :citizen/offer {:dat/rel [:dat.rel/one :entity/offer :offer/id]}
+        ;; lot of the last assigned offer; absent before the first assignment
+        :citizen/lot {:dat/rel [:dat.rel/one :entity/lot :lot/id]}
         ;; food units bought at this tick's food market; cleared at the end of the tick
         :citizen/food-order {:dat/type :db.type/float
                              :dat/spec [:double {:min 0}]}

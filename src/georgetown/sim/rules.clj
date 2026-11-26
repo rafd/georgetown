@@ -46,6 +46,7 @@
      #'game.shift-effects/stock-effects
      #'game.shift-effects/food-production-results
      #'game.shift-effects/attribute-effects
+     #'game.allocation/relocate
      #'game.shift-effects/shelter-results
      #'game.allocation/unhoused->stress]]
 

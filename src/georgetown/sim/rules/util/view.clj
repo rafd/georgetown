@@ -19,7 +19,8 @@
   [:citizen/id
    :citizen/tags
    {:citizen/stocks [:stock/id :stock/resource :stock/amount]}
-   {:citizen/offer [:offer/id :offer/type]}])
+   {:citizen/offer [:offer/id :offer/type]}
+   {:citizen/lot [:lot/id :lot/x :lot/y]}])
 
 (def citizen-stress-attributes
   [:citizen/physical-stress
@@ -74,16 +75,22 @@
                                                                :offer/amount]}
                                          {:improvement/stocks [:stock/id :stock/resource :stock/amount]}])
               ?actor-id
+              ?x
+              ?y
               :where
               [?lot :lot/improvement ?improvement]
+              [?lot :lot/x ?x]
+              [?lot :lot/y ?y]
               [?lot :lot/deed ?deed]
               [?actor :actor/deeds ?deed]
               [?actor :actor/id ?actor-id]]
             db)
-       (map (fn [[improvement actor-id]]
+       (map (fn [[improvement actor-id x y]]
               [(:improvement/id improvement)
                {:improvement/type (:improvement/type improvement)
                 :improvement/owner-id actor-id
+                :improvement/lot {:lot/x x
+                                  :lot/y y}
                 :improvement/offers (:improvement/offers improvement)
                 :improvement/stocks (stocks-by-resource (:improvement/stocks improvement))}]))
        (into {})))
@@ -97,6 +104,7 @@
                              (assoc offer
                                :offer/improvement-id improvement-id
                                :offer/owner-id (:improvement/owner-id improvement)
+                               :offer/lot (:improvement/lot improvement)
                                :offer/category (blueprints/offer-category offer)))))))))
 
 (defn utilizations [db]
