@@ -146,12 +146,20 @@
                       2)]
        [:div {:tw "flex flex-col text-right tabular-nums -mt-2px justify-between"}
         (for [[label-index [value bound?]]
-              (let [current-labels (map (fn [value] [value false])
-                                        (sort > (map first datasets)))]
+              (let [current-labels (->> datasets
+                                        (map first)
+                                        (map (fn [value] (or value 0)))
+                                        (sort >)
+                                        (map (fn [value] [value false])))
+                    bound-labels (if (seq present-values)
+                                   [[(apply max present-values) true]
+                                    [(apply min present-values) true]]
+                                   [[0 true]
+                                    [0 true]])]
                 (map-indexed vector
-                             (if dynamic-baseline?
-                               (concat [[y-max true]] current-labels [[y-min true]])
-                               current-labels)))]
+                             (concat [(first bound-labels)]
+                                     current-labels
+                                     [(second bound-labels)])))]
           ^{:key label-index}
           [:div {:style {:font-size "0.5rem"
                          :line-height 1

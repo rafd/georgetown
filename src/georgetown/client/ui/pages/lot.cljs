@@ -133,7 +133,8 @@
 
 (defn monthly-sparkline-view
   [monthly]
-  [dataviz/multi-sparkline monthly])
+  ;; multi-sparkline draws the first value on the right
+  [dataviz/multi-sparkline (reverse monthly)])
 
 (defn environment-potential-rows [{:keys [lot label offerable-id]}]
   (let [island @state/island
