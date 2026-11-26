@@ -1,5 +1,6 @@
 (ns georgetown.sim.rules.game.eating
   (:require
+    [datascript.core :as d]
     [georgetown.sim.constants :as constants]
     [georgetown.sim.rules.engine :as tr]
     [georgetown.sim.util.math :as math]))
@@ -22,6 +23,25 @@
     [(<= 1 ?amount)])
   :then
   [:db/add ?citizen :citizen/tags :citizen.tag/hungry])
+
+(defn food-eater-count [db]
+  (or (d/q '[:find (count ?citizen) .
+             :where
+             [?citizen :citizen/stocks ?stock]
+             [?stock :stock/resource :resource/food]
+             [?stock :stock/amount ?amount]
+             [(<= 1 ?amount)]]
+           db)
+      0))
+
+;; before eat-food, which eats one food per citizen with at least one
+(tr/defrule food-consumption
+  "Food eaten this tick completes the food market stats"
+  :what
+  [?market :market/resource :resource/food]
+  [(food-eater-count $) ?eater-count]
+  :then
+  [:tr/update ?market :market/stats assoc :consumption (double ?eater-count)])
 
 (tr/defrule eat-food
   "Citizens with food eat one"

@@ -14,12 +14,6 @@
 
 (def kv-row-tw "flex justify-between items-center gap-2")
 
-(def resource-id->in-need
-  {:resource/food {:label "hungry"
-                   :stat :sim.out/hungry-count}
-   :resource/shelter {:label "unhoused"
-                      :stat :sim.out/unhoused-count}})
-
 (defonce baseline (r/atom :dynamic))
 
 (defn baseline-toggle []
@@ -32,6 +26,116 @@
                        "px-1 bg-gray-200")
                  :on-click (fn [] (reset! baseline value))}
         label]))])
+
+(defn sparkline-label [text]
+  [:span {:tw "text-xs"} text])
+
+(defn food-row [stats]
+  (let [{:keys [production demand available-supply clearing-price consumption]}
+        (get-in stats [:sim.out/resources :resource/food])
+        food-stats (fn [stat]
+                     (x-stats [x/ALL :sim.out/resources :resource/food stat]))]
+    [:tr
+     [:td {:tw "align-top"} (:resource/label (types/resources :resource/food))]
+     [:td {:tw "text-right tabular-nums align-top"}
+      [:div {:tw kv-row-tw}
+       [ui/label-with-info
+        "production"
+        "food produced this shift"]
+       [ui/resource-amount production 0 :resource/food]]
+      [:div {:tw kv-row-tw}
+       [ui/label-with-info
+        "oligarch stock"
+        "total food held by oligarchs"]
+       [ui/resource-amount (:sim.out/oligarch-food stats) 0 :resource/food]]
+      [:div {:tw kv-row-tw}
+       [ui/label-with-info
+        "market demand"
+        "food citizens want to buy"]
+       [ui/resource-amount demand 0 :resource/food]]
+      [:div {:tw kv-row-tw}
+       [ui/label-with-info
+        "market supply"
+        "food offered for sale"]
+       [ui/resource-amount available-supply 0 :resource/food]]
+      [:div {:tw kv-row-tw}
+       [:span "market price"]
+       [ui/resource-amount clearing-price 2 :resource/money :resource/food]]
+      [:div {:tw kv-row-tw}
+       [ui/label-with-info
+        "citizen stock"
+        "total food held by citizens"]
+       [ui/resource-amount (:sim.out/total-citizen-food stats) 0 :resource/food]]
+      [:div {:tw kv-row-tw}
+       [ui/label-with-info
+        "consumption"
+        "food eaten this shift"]
+       [ui/resource-amount consumption 0 :resource/food]]
+      [:div {:tw kv-row-tw}
+       [:span "hungry"]
+       [ui/resource-amount (:sim.out/hungry-count stats) 0 :resource/citizen]]
+      [:div {:tw kv-row-tw}
+       [ui/label-with-info
+        "total stock"
+        "total food held by actors and citizens"]
+       [ui/resource-amount (:sim.out/total-food stats) 0 :resource/food]]]
+     [:td
+      [sparkline-label "production"]
+      [dataviz/multi-sparkline {:baseline @baseline} (food-stats :production)]
+      [sparkline-label "oligarch stock"]
+      [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/oligarch-food])]
+      [sparkline-label "market demand, supply"]
+      [dataviz/multi-sparkline
+       {:baseline @baseline}
+       (food-stats :available-supply)
+       (food-stats :demand)]
+      [sparkline-label "market price"]
+      [dataviz/multi-sparkline {:baseline @baseline} (food-stats :clearing-price)]
+      [sparkline-label "citizen stock"]
+      [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/total-citizen-food])]
+      [sparkline-label "consumption"]
+      [dataviz/multi-sparkline {:baseline @baseline} (food-stats :consumption)]
+      [sparkline-label "hungry"]
+      [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/hungry-count])]
+      [sparkline-label "total stock"]
+      [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/total-food])]]]))
+
+(defn shelter-row [stats]
+  (let [{:keys [demand available-supply supply clearing-price cost]}
+        (get-in stats [:sim.out/resources :resource/shelter])]
+    [:tr
+     [:td {:tw "align-top"} (:resource/label (types/resources :resource/shelter))]
+     [:td {:tw "text-right tabular-nums align-top"}
+      [:div {:tw kv-row-tw}
+       [:span "unhoused"]
+       [ui/resource-amount (:sim.out/unhoused-count stats) 0 :resource/citizen]]
+      [:div {:tw kv-row-tw}
+       [:span "available"]
+       [ui/resource-amount available-supply 0 :resource/shelter]]
+      [:div {:tw kv-row-tw}
+       [:span "demand"]
+       [ui/resource-amount demand 0 :resource/shelter]]
+      [:div {:tw kv-row-tw}
+       [:span "supplied"]
+       [ui/resource-amount supply 0 :resource/shelter]]
+      [:div {:tw kv-row-tw}
+       [:span "price"]
+       [ui/resource-amount clearing-price 2 :resource/money :resource/shelter]]
+      [:div {:tw kv-row-tw}
+       [:span "cost"]
+       [ui/resource-amount cost 0 :resource/money]]]
+     [:td
+      [sparkline-label "unhoused"]
+      [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/unhoused-count])]
+      [sparkline-label "supply, demand"]
+      [dataviz/multi-sparkline
+       {:baseline @baseline}
+       (x-stats [x/ALL :sim.out/resources :resource/shelter :supply])
+       (x-stats [x/ALL :sim.out/resources :resource/shelter :available-supply])]
+      [sparkline-label "price"]
+      [dataviz/multi-sparkline
+       {:baseline @baseline}
+       (x-stats [x/ALL :sim.out/resources :resource/shelter :clearing-price])]]]))
 
 (defn stats-view
   [island]
@@ -103,12 +207,10 @@
           [:span "mental"]
           [ui/value (ui/format (:sim.out/mean-mental-stress stats) 2)]]]
         [:td
-         [:div [dataviz/sparkline
-                {:y-min 0 :y-max 1 :y-line 0.5 :bar-width 2}
-                (x-stats [x/ALL :sim.out/mean-physical-stress])]]
-         [:div [dataviz/sparkline
-                {:y-min 0 :y-max 1 :y-line 0.5 :bar-width 2}
-                (x-stats [x/ALL :sim.out/mean-mental-stress])]]]]
+         [sparkline-label "physical"]
+         [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/mean-physical-stress])]
+         [sparkline-label "mental"]
+         [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/mean-mental-stress])]]]
        [:tr
         [:td "joy"]
         [:td {:tw "text-right"}
@@ -147,68 +249,8 @@
           {:baseline @baseline}
           (x-stats [x/ALL :sim.out/employed-count])
           (x-stats [x/ALL :sim.out/job-openings])]]]
-       (doall
-         (for [resource-id [:resource/food :resource/shelter]]
-           (let [resource (types/resources resource-id)
-                 in-need (resource-id->in-need resource-id)
-                 {:keys [demand available-supply supply clearing-price cost]}
-                 (get-in stats [:sim.out/resources resource-id])]
-             ^{:key resource-id}
-             [:tr
-              [:td {:tw "align-top"} (:resource/label resource)]
-              [:td {:tw "text-right tabular-nums align-top"}
-               [:div {:tw kv-row-tw}
-                [:span (:label in-need)]
-                [ui/resource-amount (stats (:stat in-need)) 0 :resource/citizen]]
-               [:div {:tw kv-row-tw}
-                [:span "available"]
-                [ui/resource-amount available-supply 0 resource-id]]
-               [:div {:tw kv-row-tw}
-                [:span "demand"]
-                [ui/resource-amount demand 0 resource-id]]
-               [:div {:tw kv-row-tw}
-                [:span "supplied"]
-                [ui/resource-amount supply 0 resource-id]]
-               [:div {:tw kv-row-tw}
-                [:span "price"]
-                [ui/resource-amount clearing-price 2 :resource/money resource-id]]
-               [:div {:tw kv-row-tw}
-                [:span "cost"]
-                [ui/resource-amount cost 0 :resource/money]]
-               (when (= :resource/food resource-id)
-                 [:div {:tw kv-row-tw}
-                  [ui/label-with-info
-                   "citizen stock"
-                   "total food held by citizens"]
-                  [ui/resource-amount (:sim.out/total-citizen-food stats) 0 :resource/food]])
-               (when (= :resource/food resource-id)
-                 [:div {:tw kv-row-tw}
-                  [ui/label-with-info
-                   "total stock"
-                   "total food held by actors and citizens"]
-                  [ui/resource-amount (:sim.out/total-food stats) 0 :resource/food]])]
-              [:td
-               [:span {:tw "text-xs"} (:label in-need)]
-               [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL (:stat in-need)])]
-               [:span {:tw "text-xs"} "supply, demand"]
-               [dataviz/multi-sparkline
-                {:baseline @baseline}
-                (x-stats [x/ALL :sim.out/resources resource-id :supply])
-                (x-stats [x/ALL :sim.out/resources resource-id :available-supply])]
-               [:span {:tw "text-xs"} "price"]
-               [dataviz/multi-sparkline
-                {:baseline @baseline}
-                (x-stats [x/ALL :sim.out/resources resource-id :clearing-price])]
-               (when (= :resource/food resource-id)
-                 [:<>
-                  [:span {:tw "text-xs"} "citizen stock"]
-                  [dataviz/multi-sparkline
-                   {:baseline @baseline}
-                   (x-stats [x/ALL :sim.out/total-citizen-food])]
-                  [:span {:tw "text-xs"} "total stock"]
-                  [dataviz/multi-sparkline
-                   {:baseline @baseline}
-                   (x-stats [x/ALL :sim.out/total-food])]])]])))]])])
+       [food-row stats]
+       [shelter-row stats]]])])
 
 (defn page
   [_]

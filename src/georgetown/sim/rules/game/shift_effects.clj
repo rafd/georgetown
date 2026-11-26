@@ -105,6 +105,35 @@
   :then
   (stocks/add ?holder ?stocks-attr ?resource ?amount))
 
+(defn food-production
+  "net food that assigned offers add to all stocks; transfers between holders cancel out"
+  [db]
+  (->> (d/q '[:find ?citizen ?actor ?lot ?improvement ?offer
+              :where
+              [?citizen :citizen/offer ?offer]
+              [?improvement :improvement/offers ?offer]
+              [?lot :lot/improvement ?improvement]
+              [?lot :lot/deed ?deed]
+              [?actor :actor/deeds ?deed]]
+            db)
+       (filter (fn [[_citizen _actor _lot _improvement offer]]
+                 (active-offer? db offer)))
+       (mapcat (fn [[citizen actor lot improvement offer]]
+                 (stock-changes db citizen actor lot improvement offer)))
+       (keep (fn [[_holder _stocks-attr resource amount]]
+               (when (= :resource/food resource)
+                 amount)))
+       (reduce + 0.0)))
+
+;; between stock-effects and attribute-effects, so productivity uses the same skills as stock-effects
+(tr/defrule food-production-results
+  "Food produced this shift completes the food market stats"
+  :what
+  [?market :market/resource :resource/food]
+  [(food-production $) ?production]
+  :then
+  [:tr/update ?market :market/stats assoc :production ?production])
+
 (defn grown-skill-level
   [{:keys [level talent weight]}]
   (math/clamp01 (+ level

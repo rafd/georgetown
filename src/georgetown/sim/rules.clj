@@ -32,6 +32,7 @@
    [:phase/eating
     [#'game.eating/clear-hunger
      #'game.eating/add-hunger
+     #'game.eating/food-consumption
      #'game.eating/eat-food
      #'game.eating/hungry->stress]]
 
@@ -43,6 +44,7 @@
      #'game.allocation/tag-unhoused
      #'game.allocation/untag-housed
      #'game.shift-effects/stock-effects
+     #'game.shift-effects/food-production-results
      #'game.shift-effects/attribute-effects
      #'game.shift-effects/shelter-results
      #'game.allocation/unhoused->stress]]

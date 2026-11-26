@@ -51,6 +51,19 @@
            db)
       0.0))
 
+(defn actor-type-food-total [db actor-type]
+  (or (d/q '[:find (sum ?amount) .
+             :with ?stock
+             :in $ ?actor-type
+             :where
+             [?actor :actor/type ?actor-type]
+             [?actor :actor/stocks ?stock]
+             [?stock :stock/resource :resource/food]
+             [?stock :stock/amount ?amount]]
+           db
+           actor-type)
+      0.0))
+
 (defn citizen-stats
   [citizens-by-id]
   (let [citizens (vals citizens-by-id)]
@@ -110,7 +123,8 @@
             :sim.out/resources {:resource/food (island/market-stats db :resource/food)
                                 :resource/shelter (island/market-stats db :resource/shelter)}}
            {:sim.out/total-food (+ (actor-food-total db)
-                                   (:sim.out/total-citizen-food citizen-out))}
+                                   (:sim.out/total-citizen-food citizen-out))
+            :sim.out/oligarch-food (actor-type-food-total db :actor.type/oligarch)}
            citizen-out
            (money-stats db)
            (labour-stats db))
