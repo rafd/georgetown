@@ -15,10 +15,18 @@
         indicator-height 2
         x-count (count values)
         #_#_values (take x-count (repeatedly (fn [] (rand-nth [-3 0 3]))))
-        y-min (or y-min (apply min values))
-        y-max (or y-max (apply max values))
-        y-min (if y-line (min y-min y-line) y-min)
-        y-max (if y-line (max y-max y-line) y-max)
+        present-values (remove nil? values)
+        ;; with a y-line, the range is symmetric around it
+        spread (when y-line
+                 (apply max 0 (map (fn [v] (abs (- v y-line))) present-values)))
+        y-min (or y-min
+                  (if y-line
+                    (- y-line spread)
+                    (if (seq present-values) (apply min present-values) 0)))
+        y-max (or y-max
+                  (if y-line
+                    (+ y-line spread)
+                    (apply max y-min present-values)))
         neg-color "#dc2626"
         zero-color "#333"
         pos-color "#2563eb"
@@ -30,8 +38,10 @@
         height 32
         width (* x-count bar-width)
         ->x (make-interpolator [0 x-count] [0 width])
-        ->y (make-interpolator [y-min y-max]
-                               [height 0])]
+        ;; flat data would divide by zero, so center it
+        ->y (if (= y-min y-max)
+              (constantly (/ height 2))
+              (make-interpolator [y-min y-max] [height 0]))]
     [:div {:tw "flex"}
      [:svg {:tw "shrink-0"
             :style {:width (str width "px")
@@ -43,7 +53,9 @@
                 :x 0
                 :y (- (->y y-line)
                       (/ indicator-height 2))}])
-      (for [[i value] (map-indexed vector (reverse values))]
+      ;; nil values are gaps
+      (for [[i value] (map-indexed vector (reverse values))
+            :when (some? value)]
         ^{:key i}
         [:rect {:fill (->color value)
                 :width bar-width
@@ -54,11 +66,18 @@
                         1 (/ indicator-height 2)
                         0 1
                         -1 (- (/ indicator-height 2))))}])]
-     [:div {:tw "flex flex-col justify-between items-end tabular-nums"
-            :style {:font-size "0.5rem"
-                    :line-height 0}}
-      [:div {:style {:color (->color y-max)}} (.toLocaleString y-max)]
-      [:div {:style {:color (->color y-min)}} (.toLocaleString y-min)]]]))
+     [:div {:tw "flex flex-col text-right tabular-nums -mt-2px justify-between"}
+      (for [[label-index [value bound?]]
+            (map-indexed vector
+                         [[y-max true]
+                          [(first values) false]
+                          [y-min true]])]
+        ^{:key label-index}
+        [:div {:style {:font-size "0.5rem"
+                       :line-height 1
+                       :opacity (if bound? 0.5 1)
+                       :color (when value (->color value))}}
+         (if value (.toLocaleString value) "–")])]]))
 
 (defn sparkbar
   [values]
@@ -151,11 +170,8 @@
                                         (map (fn [value] (or value 0)))
                                         (sort >)
                                         (map (fn [value] [value false])))
-                    bound-labels (if (seq present-values)
-                                   [[(apply max present-values) true]
-                                    [(apply min present-values) true]]
-                                   [[0 true]
-                                    [0 true]])]
+                    bound-labels [[y-max true]
+                                  [y-min true]]]
                 (map-indexed vector
                              (concat [(first bound-labels)]
                                      current-labels

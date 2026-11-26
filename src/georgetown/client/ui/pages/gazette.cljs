@@ -90,7 +90,7 @@
        (food-stats :available-supply)
        (food-stats :demand)]
       [sparkline-label "market price"]
-      [dataviz/multi-sparkline {:baseline @baseline} (food-stats :clearing-price)]
+      [dataviz/sparkline {:bar-width 2} (food-stats :clearing-price)]
       [sparkline-label "citizen stock"]
       [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/total-citizen-food])]
       [sparkline-label "consumption"]
@@ -133,8 +133,8 @@
        (x-stats [x/ALL :sim.out/resources :resource/shelter :supply])
        (x-stats [x/ALL :sim.out/resources :resource/shelter :available-supply])]
       [sparkline-label "price"]
-      [dataviz/multi-sparkline
-       {:baseline @baseline}
+      [dataviz/sparkline
+       {:bar-width 2}
        (x-stats [x/ALL :sim.out/resources :resource/shelter :clearing-price])]]]))
 
 (defn stats-view
@@ -158,20 +158,15 @@
           [:span "oligarchs"]
           [ui/resource-amount (:sim.out/oligarch-money-balance stats) 0 :resource/money]]
          [:div {:tw kv-row-tw}
-          [:span "citizen"]
+          [:span "citizens"]
           [ui/resource-amount (:sim.out/total-citizen-savings stats) 0 :resource/money]]
          [:div {:tw kv-row-tw}
           [:span "government"]
           [ui/resource-amount (:sim.out/government-money-balance stats) 0 :resource/money]]
          [:div {:tw kv-row-tw}
           [ui/label-with-info
-           "ratio"
-           "oligarch cash as a share of total cash"]
-          [ui/value (ui/format (:sim.out/cash-ratio-after stats) 3)]]
-         [:div {:tw kv-row-tw}
-          [ui/label-with-info
            "demurrage"
-           "to stabilize the economy and discourage cash hoarding, the government may charge a demurrage fee on cash balances, or provide interest"]
+           "to stabilize the economy and discourage cash hoarding, the government charges a positive or negative interest rate to oligarchs and citizens"]
           [ui/value (ui/format (:sim.out/stabilization-rate stats) 4)]]]
         [:td
          [:span {:tw "text-xs"} "total"]
@@ -182,13 +177,9 @@
          [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/total-citizen-savings])]
          [:span {:tw "text-xs"} "government"]
          [dataviz/multi-sparkline {:baseline @baseline} (x-stats [x/ALL :sim.out/government-money-balance])]
-         [:span {:tw "text-xs"} "ratio"]
-         [dataviz/sparkline
-          {:y-min 0 :y-max 1 :y-line 0.5 :bar-width 2}
-          (x-stats [x/ALL :sim.out/cash-ratio-after])]
          [:span {:tw "text-xs"} "demurrage"]
          [dataviz/sparkline
-          {:y-min 0.8 :y-max 1.2 :y-line 1.0 :bar-width 2}
+          {:y-line 1.0 :bar-width 2}
           (x-stats [x/ALL :sim.out/stabilization-rate])]]]]
       [:tbody
        [:tr
