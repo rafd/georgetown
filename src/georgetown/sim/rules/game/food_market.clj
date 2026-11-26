@@ -142,8 +142,8 @@
   [?market :market/stats ?stats]
   [(get ?stats :average-price) ?average-price]
   :then
-  (stocks/add ?citizen :citizen/stocks :resource/money (- (* ?units ?average-price)))
-  (stocks/add ?citizen :citizen/stocks :resource/food ?units))
+  (stocks/add ?citizen :citizen/stocks :resource/money (- (* ?units ?average-price)) :flow/food-market)
+  (stocks/add ?citizen :citizen/stocks :resource/food ?units :flow/food-market))
 
 (defn labour-per-unit
   [offer-type amount]
@@ -168,9 +168,9 @@
   [?lot :lot/deed ?deed]
   [?actor :actor/deeds ?deed]
   :then
-  (stocks/add ?actor :actor/stocks :resource/money (* ?fill ?unit-price))
-  (stocks/add ?actor :actor/stocks :resource/food (- ?fill))
-  (stocks/add ?improvement :improvement/stocks :resource/labour (- (* ?fill (labour-per-unit ?offer-type ?unit-price))))
+  (stocks/add ?actor :actor/stocks :resource/money (* ?fill ?unit-price) :flow/food-market)
+  (stocks/add ?actor :actor/stocks :resource/food (- ?fill) :flow/food-market)
+  (stocks/add ?improvement :improvement/stocks :resource/labour (- (* ?fill (labour-per-unit ?offer-type ?unit-price))) :flow/food-selling)
   [:db/add ?offer :offer/utilization (offer-utilization ?fill (offer-capacity ?offer-type))])
 
 (tr/defrule clear-food-orders

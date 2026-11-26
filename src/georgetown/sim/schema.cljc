@@ -20,6 +20,8 @@
     :island/seed {:dat/type :db.type/long
                   :dat/spec types/PosInt}
     :island/public-stats {}
+    ;; {resource {flow-key {sector amount}}}, since the last report
+    :island/flows {}
     ;; degrees; negative is southern hemisphere
     :island/latitude {:dat/type :db.type/float
                       :dat/spec [:double {:min -60 :max 60}]}

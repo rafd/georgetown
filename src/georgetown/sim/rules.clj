@@ -80,7 +80,8 @@
 
    [:phase/report
     [#'game.stats/public-stats
-     #'game.stats/island-joy]]
+     #'game.stats/island-joy
+     #'game.stats/reset-flows]]
 
    ;; after the report, so newcomers count from the next tick
    [:phase/population

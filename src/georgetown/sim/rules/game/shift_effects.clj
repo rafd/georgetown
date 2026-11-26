@@ -66,7 +66,7 @@
       [:improvement target produced-amount])))
 
 (defn stock-changes
-  "[holder stocks-attr resource amount] per changed stock"
+  "[holder stocks-attr resource amount offer-type] per changed stock"
   [db citizen-eid actor-eid lot-eid improvement-eid offer-eid]
   (let [offer (d/entity db offer-eid)
         offerable (blueprints/offerables (:offer/type offer))
@@ -90,7 +90,7 @@
                    (update memo (conj (holders holder-kind) resource) (fnil + 0) amount))
                  {})
          (map (fn [[[holder stocks-attr resource] amount]]
-                [holder stocks-attr resource amount])))))
+                [holder stocks-attr resource amount (:offer/type offer)])))))
 
 (tr/defrule stock-effects
   "Assigned offers move money and goods between the citizen, the offer's owner and its improvement"
@@ -101,9 +101,9 @@
   [?lot :lot/improvement ?improvement]
   [?lot :lot/deed ?deed]
   [?actor :actor/deeds ?deed]
-  [(stock-changes $ ?citizen ?actor ?lot ?improvement ?offer) [[?holder ?stocks-attr ?resource ?amount] ...]]
+  [(stock-changes $ ?citizen ?actor ?lot ?improvement ?offer) [[?holder ?stocks-attr ?resource ?amount ?offer-type] ...]]
   :then
-  (stocks/add ?holder ?stocks-attr ?resource ?amount))
+  (stocks/add ?holder ?stocks-attr ?resource ?amount ?offer-type))
 
 (defn food-production
   "net food that assigned offers add to all stocks; transfers between holders cancel out"

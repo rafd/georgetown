@@ -111,9 +111,9 @@
               (concat
                 (s/money-txs tx
                   [;; refund previous owner
-                   [:deposit previous-owner-id refund-amount]
+                   [:deposit previous-owner-id refund-amount :flow/lot-purchase]
                    ;; charge new owner
-                   [:withdraw actor-id refund-amount]])
+                   [:withdraw actor-id refund-amount :flow/lot-purchase]])
                 ;; remove previous deed
                 [[:db/retractEntity [:deed/id (:deed/id deed)]]]
                 (actions/deed-txs {:actor-id actor-id
@@ -216,8 +216,8 @@
             [(actions/improvement-tx {:lot-id lot-id
                                       :improvement-type improvement-type})]
             (s/money-txs tx
-              [[:deposit (s/state-actor-id tx island-id) amount]
-               [:withdraw actor-id amount]])
+              [[:deposit (s/state-actor-id tx island-id) amount :flow/building]
+               [:withdraw actor-id amount :flow/building]])
             (events/event-txs tx island-id
                               {:event/type :event.type/built
                                :event/render [[::render/actor {:actor-id actor-id}]
@@ -249,9 +249,10 @@
         (db/transact! tx
           (concat
             (s/money-txs tx
-              [[:deposit (s/state-actor-id tx island-id) (- amount)]
+              [[:deposit (s/state-actor-id tx island-id) (- amount) :flow/demolition]
                [:deposit (s/->actor-id tx user-id [:improvement/id improvement-id])
-                amount]])
+                amount
+                :flow/demolition]])
             [[:db/retractEntity [:improvement/id improvement-id]]]
             (events/event-txs tx island-id
                               {:event/type :event.type/demolished
@@ -316,7 +317,8 @@
         (db/transact! tx
           (concat
             (s/money-txs tx
-              [[:deposit actor-id (:loan/amount loan)]])
+              [[:deposit actor-id (:loan/amount loan) :flow/loan]
+               [:debt actor-id (:loan/amount loan) :flow/loan]])
             [{:actor/id actor-id
               :actor/loans
               [(assoc loan
@@ -371,7 +373,8 @@
               (concat
                 [[:db/retractEntity [:loan/id loan-id]]]
                 (s/money-txs tx
-                  [[:withdraw actor-id (:loan/amount loan)]])
+                  [[:withdraw actor-id (:loan/amount loan) :flow/loan-payment]
+                   [:debt actor-id (- (:loan/amount loan)) :flow/loan-payment]])
                 (events/event-txs tx island-id
                                   {:event/type :event.type/loan-paid-off
                                    :event/visibility :visibility/limited
@@ -382,7 +385,8 @@
               [[:db/add [:loan/id loan-id]
                 :loan/amount (- (:loan/amount loan) amount)]]
               (s/money-txs tx
-                [[:withdraw actor-id amount]]))))))}]
+                [[:withdraw actor-id amount :flow/loan-payment]
+                 [:debt actor-id (- amount) :flow/loan-payment]]))))))}]
 
   (map (fn [event]
          (assoc-in event [:params :tx] :any)))))

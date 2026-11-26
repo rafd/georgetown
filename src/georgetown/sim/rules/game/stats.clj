@@ -6,6 +6,7 @@
     [georgetown.sim.rules.engine :as tr]
     [georgetown.sim.rules.game.money :as money]
     [georgetown.sim.rules.util.island :as island]
+    [georgetown.sim.rules.util.stocks :as stocks]
     [georgetown.sim.rules.util.view :as view]))
 
 ;; everything the frontend shows per tick, computed from the end-of-tick db;
@@ -64,6 +65,42 @@
            actor-type)
       0.0))
 
+(defn holder-stock-rows
+  [db stocks-attr]
+  (d/q '[:find ?holder ?resource ?amount
+         :with ?stock
+         :in $ ?stocks-attr
+         :where
+         [?holder ?stocks-attr ?stock]
+         [?stock :stock/resource ?resource]
+         [?stock :stock/amount ?amount]]
+       db
+       stocks-attr))
+
+(defn debt-rows
+  [db]
+  (d/q '[:find ?actor ?amount
+         :with ?loan
+         :where
+         [?actor :actor/loans ?loan]
+         [?loan :loan/amount ?amount]]
+       db))
+
+(defn sector-stocks
+  "{resource {sector amount}}, the stocks that :island/flows changes"
+  [db]
+  (->> (concat
+         (->> [:citizen/stocks :actor/stocks :improvement/stocks]
+              (mapcat (fn [stocks-attr]
+                        (->> (holder-stock-rows db stocks-attr)
+                             (map (fn [[holder resource amount]]
+                                    (stocks/flow resource :stock (stocks/sector (d/entity db holder) stocks-attr) amount)))))))
+         (->> (debt-rows db)
+              (map (fn [[actor amount]]
+                     (stocks/flow :resource/debt :stock (stocks/sector (d/entity db actor) :actor/stocks) amount)))))
+       (apply stocks/merge-flows {})
+       (x/transform [x/MAP-VALS] :stock)))
+
 (defn citizen-stats
   [citizens-by-id]
   (let [citizens (vals citizens-by-id)]
@@ -120,6 +157,11 @@
             ;; this tick's events carry the next epoch
             :sim.out/deaths (event-count db (inc epoch) :event.type/citizen-died)
             :sim.out/emigrations (event-count db (inc epoch) :event.type/citizen-emigrated)
+            ;; births and immigration run after the report, so these are last tick's
+            :sim.out/births (event-count db epoch :event.type/citizen-born)
+            :sim.out/immigrations (event-count db epoch :event.type/citizen-immigrated)
+            :sim.out/stocks (sector-stocks db)
+            :sim.out/flows (or (:island/flows (d/entity db (island/island-eid db))) {})
             :sim.out/resources {:resource/food (island/market-stats db :resource/food)
                                 :resource/shelter (island/market-stats db :resource/shelter)}}
            {:sim.out/total-food (+ (actor-food-total db)
@@ -139,6 +181,13 @@
   [(island-public-stats $) ?stats]
   :then
   [:db/add ?island :island/public-stats ?stats])
+
+(tr/defrule reset-flows
+  "Flows count from report to report; after the report, so newcomers and actions between ticks count in the next"
+  :what
+  [?island :island/flows _]
+  :then
+  [:db/add ?island :island/flows {}])
 
 (tr/defrule island-joy
   "Joy is the citizens' total lack of stress"

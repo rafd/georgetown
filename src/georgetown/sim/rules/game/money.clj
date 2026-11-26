@@ -3,7 +3,8 @@
     [datascript.core :as d]
     [event.render :as-alias render]
     [georgetown.sim.rules.engine :as tr]
-    [georgetown.sim.rules.util.events :as events]))
+    [georgetown.sim.rules.util.events :as events]
+    [georgetown.sim.rules.util.stocks :as stocks]))
 
 (defn interest-demurrage-rate [ratio]
   ;; to prevent hoarding / incentive cash spending, money loses value over time
@@ -76,8 +77,13 @@
   [?stock :stock/amount ?money]
   [(pos? ?money)]
   :then
-  [:tr/update ?stock :stock/amount + (demurrage-delta ?money ?rate)]
-  [:tr/update ?government-stock :stock/amount - (demurrage-delta ?money ?rate)]
+  (stocks/transfer {:from ?government
+                    :from-attr :actor/stocks
+                    :to ?actor
+                    :to-attr :actor/stocks
+                    :resource :resource/money
+                    :amount (demurrage-delta ?money ?rate)
+                    :flow :flow/demurrage})
   [:tr/update ?actor :actor/private-stats assoc
    :stats.private/stabilization-payment (double (demurrage-delta ?money ?rate))])
 
@@ -93,8 +99,13 @@
   [?stock :stock/amount ?money]
   [(pos? ?money)]
   :then
-  [:tr/update ?stock :stock/amount + (demurrage-delta ?money (citizen-rate ?rate))]
-  [:tr/update ?government-stock :stock/amount - (demurrage-delta ?money (citizen-rate ?rate))])
+  (stocks/transfer {:from ?government
+                    :from-attr :actor/stocks
+                    :to ?citizen
+                    :to-attr :citizen/stocks
+                    :resource :resource/money
+                    :amount (demurrage-delta ?money (citizen-rate ?rate))
+                    :flow :flow/citizens-demurrage}))
 
 (defn closed-private-stats
   [{:stats.private/keys [opening-balance stabilization-payment]} money]
@@ -128,8 +139,13 @@
   [?government-stock :stock/resource :resource/money]
   :then
   [:db/add ?actor :actor/bankrupt? true]
-  [:db/add ?stock :stock/amount 0.0]
-  [:tr/update ?government-stock :stock/amount + ?money]
+  (stocks/transfer {:from ?government
+                    :from-attr :actor/stocks
+                    :to ?actor
+                    :to-attr :actor/stocks
+                    :resource :resource/money
+                    :amount (- ?money)
+                    :flow :flow/bankruptcy})
   (events/event
     {:event/type :event.type/actor-bankrupt
      :event/render [[::render/actor {:actor-id ?actor-id}]
@@ -158,5 +174,7 @@
   :what
   [?actor :actor/bankrupt? true]
   [?actor :actor/loans ?loan]
+  [?loan :loan/amount ?amount]
   :then
+  (stocks/record-for ?actor :actor/stocks :resource/debt :flow/write-off (- ?amount))
   [:db/retractEntity ?loan])

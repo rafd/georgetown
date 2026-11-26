@@ -43,8 +43,13 @@
   [{:keys [actor-id state-actor-id lot-id lot epoch improvement-type offer-amounts]}]
   (let [price (:blueprint/price (blueprints/blueprints improvement-type))]
     (concat
-      [(stocks/add [:actor/id actor-id] :actor/stocks :resource/money (- price))
-       (stocks/add [:actor/id state-actor-id] :actor/stocks :resource/money price)]
+      (stocks/transfer {:from [:actor/id actor-id]
+                        :from-attr :actor/stocks
+                        :to [:actor/id state-actor-id]
+                        :to-attr :actor/stocks
+                        :resource :resource/money
+                        :amount price
+                        :flow :flow/building})
       (deed-txs {:actor-id actor-id
                  :lot-id lot-id
                  :rate 0
@@ -63,6 +68,7 @@
 (defn borrow-txs
   [actor-id loan-count]
   (let [loan (debt/next-potential-loan loan-count)]
-    [(stocks/add [:actor/id actor-id] :actor/stocks :resource/money (:loan/amount loan))
+    [(stocks/add [:actor/id actor-id] :actor/stocks :resource/money (:loan/amount loan) :flow/loan)
+     (stocks/record-for [:actor/id actor-id] :actor/stocks :resource/debt :flow/loan (:loan/amount loan))
      {:actor/id actor-id
       :actor/loans [(assoc loan :loan/id (uuid/random))]}]))

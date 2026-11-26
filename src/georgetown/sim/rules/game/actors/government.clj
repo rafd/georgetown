@@ -2,7 +2,8 @@
   (:require
     [datascript.core :as d]
     [georgetown.sim.constants :as constants]
-    [georgetown.sim.rules.engine :as tr]))
+    [georgetown.sim.rules.engine :as tr]
+    [georgetown.sim.rules.util.stocks :as stocks]))
 
 (tr/defrule deed-taxes
   "Oligarchs pay taxes on their deeds to the government"
@@ -16,8 +17,13 @@
   [?government :actor/stocks ?government-stock]
   [?government-stock :stock/resource :resource/money]
   :then
-  [:tr/update ?stock :stock/amount - ?rate]
-  [:tr/update ?government-stock :stock/amount + ?rate])
+  (stocks/transfer {:from ?actor
+                    :from-attr :actor/stocks
+                    :to ?government
+                    :to-attr :actor/stocks
+                    :resource :resource/money
+                    :amount ?rate
+                    :flow :flow/deed-taxes}))
 
 (defn citizen-share [government-balance population]
   (/ (* constants/citizens-dividend-rate (max 0 government-balance))
@@ -34,5 +40,10 @@
   [?citizen :citizen/stocks ?citizen-stock]
   [?citizen-stock :stock/resource :resource/money]
   :then
-  [:tr/update ?citizen-stock :stock/amount + (citizen-share ?balance ?population)]
-  [:tr/update ?government-stock :stock/amount - (citizen-share ?balance ?population)])
+  (stocks/transfer {:from ?government
+                    :from-attr :actor/stocks
+                    :to ?citizen
+                    :to-attr :citizen/stocks
+                    :resource :resource/money
+                    :amount (citizen-share ?balance ?population)
+                    :flow :flow/dividend}))

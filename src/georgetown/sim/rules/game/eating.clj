@@ -3,6 +3,7 @@
     [datascript.core :as d]
     [georgetown.sim.constants :as constants]
     [georgetown.sim.rules.engine :as tr]
+    [georgetown.sim.rules.util.stocks :as stocks]
     [georgetown.sim.util.math :as math]))
 
 (tr/defrule clear-hunger
@@ -51,7 +52,7 @@
   [?stock :stock/amount ?amount]
   [(<= 1 ?amount)]
   :then
-  [:db/add ?stock :stock/amount (- ?amount 1)])
+  (stocks/add ?citizen :citizen/stocks :resource/food -1 :flow/eating))
 
 (tr/defrule hungry->stress
   "Hungry citizens become stressed"

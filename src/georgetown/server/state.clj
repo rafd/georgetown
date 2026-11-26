@@ -6,6 +6,7 @@
     [georgetown.server.db :as db-api]
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.island :as island]
+    [georgetown.sim.rules.util.stocks :as stocks]
     [georgetown.sim.stock :as stock]))
 
 ;; money ----
@@ -47,27 +48,54 @@
       [{:db/id (:db/id actor)
         :actor/stocks [(stock/money-stock balance)]}])))
 
-(defn money-txs
-  ;; operations: [[:deposit actor-id amount] [:withdraw actor-id amount] ...]
-  ;; applied in order against a running balance per actor, so that
-  ;; several operations on the same actor do not overwrite each other
+(defn operation-ledger
+  [[operation _actor-id amount flow-key] sector]
+  (case operation
+    :deposit (stocks/flow :resource/money flow-key sector amount)
+    :withdraw (stocks/flow :resource/money flow-key sector (- amount))
+    :debt (stocks/flow :resource/debt flow-key sector amount)))
+
+(defn flows-txs
+  "One write of :island/flows per island, as later writes in a tx replace earlier ones"
   [db operations]
   (->> operations
-       (reduce (fn [balances [operation actor-id amount]]
-                 (let [balance (get balances actor-id (money-balance db actor-id))]
-                   (assoc balances actor-id
-                     (case operation
-                       :deposit
-                       (+ balance amount)
-                       :withdraw
-                       (if (<= amount balance)
-                         (- balance amount)
-                         (throw (ex-info "Insufficient funds"
-                                         {:actor-id actor-id
-                                          :amount amount})))))))
+       (map (fn [[_ actor-id :as operation]]
+              (let [actor (actor-entity db actor-id)]
+                [(stocks/holder-island actor :actor/stocks)
+                 (operation-ledger operation (stocks/sector actor :actor/stocks))])))
+       (filter first)
+       (reduce (fn [ledgers [island ledger]]
+                 (update ledgers island stocks/merge-flows ledger))
                {})
-       (mapcat (fn [[actor-id balance]]
-                 (set-money-balance-txs db actor-id balance)))))
+       (map (fn [[island ledger]]
+              [:db/add (:db/id island) :island/flows (stocks/merge-flows (or (:island/flows island) {}) ledger)]))))
+
+(defn money-txs
+  ;; operations: [[:deposit actor-id amount flow-key] [:withdraw actor-id amount flow-key] [:debt actor-id amount flow-key] ...]
+  ;; applied in order against a running balance per actor, so that
+  ;; several operations on the same actor do not overwrite each other;
+  ;; :debt only records a change of the actor's debt in the island's flows
+  [db operations]
+  (concat
+    (->> operations
+         (remove (fn [[operation]]
+                   (= :debt operation)))
+         (reduce (fn [balances [operation actor-id amount]]
+                   (let [balance (get balances actor-id (money-balance db actor-id))]
+                     (assoc balances actor-id
+                       (case operation
+                         :deposit
+                         (+ balance amount)
+                         :withdraw
+                         (if (<= amount balance)
+                           (- balance amount)
+                           (throw (ex-info "Insufficient funds"
+                                           {:actor-id actor-id
+                                            :amount amount})))))))
+                 {})
+         (mapcat (fn [[actor-id balance]]
+                   (set-money-balance-txs db actor-id balance))))
+    (flows-txs db operations)))
 
 (defn create-island! [db]
   (db-api/transact! db

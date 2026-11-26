@@ -7,7 +7,7 @@
 #_(doseq [actor-id (db/q (db/db) '[:find [?actor-id ...]
                            :where
                            [?actor :actor/id ?actor-id]])]
-    (db/transact! (db/db) (s/money-txs (db/db) [[:deposit actor-id 1000]])))
+    (db/transact! (db/db) (s/money-txs (db/db) [[:deposit actor-id 1000 :flow/dev]])))
 
 #_(db/q (db/db) '[:find [(pull ?actor [*]) ...]
         :where

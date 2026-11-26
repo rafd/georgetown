@@ -5,6 +5,7 @@
     [georgetown.sim.constants :as constants]
     [georgetown.sim.rules.engine :as tr]
     [georgetown.sim.rules.util.events :as events]
+    [georgetown.sim.rules.util.stocks :as stocks]
     [georgetown.sim.time :as time]
     [georgetown.sim.util.math :as math]))
 
@@ -60,6 +61,7 @@
   [?citizen :citizen/mental-stress ?mental-stress]
   [(dies? ?age-ticks ?physical-stress ?mental-stress)]
   :then
+  (stocks/departure ?citizen :citizen/stocks :flow/death)
   [:db/retractEntity ?citizen]
   (events/event
     {:event/type :event.type/citizen-died
@@ -91,6 +93,7 @@
   [?citizen :citizen/preference.mental-stress ?mental-preference]
   [(emigrates? ?physical-stress ?mental-stress ?physical-preference ?mental-preference)]
   :then
+  (stocks/departure ?citizen :citizen/stocks :flow/emigration)
   [:db/retractEntity ?citizen]
   (events/event
     {:event/type :event.type/citizen-emigrated

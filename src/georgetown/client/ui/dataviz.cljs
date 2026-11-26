@@ -10,7 +10,8 @@
       (+ (* m x) b))))
 
 (defn sparkline
-  [{:keys [bar-width y-min y-max y-line]} values]
+  "fraction-digits: rounds the labels; without it, they are as is"
+  [{:keys [bar-width y-min y-max y-line fraction-digits]} values]
   (let [bar-width (or bar-width 2)
         indicator-height 2
         x-count (count values)
@@ -76,8 +77,12 @@
         [:div {:style {:font-size "0.5rem"
                        :line-height 1
                        :opacity (if bound? 0.5 1)
+                       :font-weight (when-not bound? "bold")
                        :color (when value (->color value))}}
-         (if value (.toLocaleString value) "–")])]]))
+         (cond
+           (nil? value) "–"
+           fraction-digits (ui/format value fraction-digits)
+           :else (.toLocaleString value))])]]))
 
 (defn sparkbar
   [values]
@@ -101,7 +106,8 @@
 
 (defn multi-sparkline
   "Optional first arg: opts map.
-   {:baseline :dynamic} sets the baseline to the min value (instead of 0)."
+   {:baseline :dynamic} sets the baseline to the min value (instead of 0).
+   {:fraction-digits n} rounds the labels (by default, 0 when all current values are over 1, else 2)."
   [& args]
   (let [[opts datasets] (if (map? (first args))
                           [(first args) (rest args)]
@@ -158,11 +164,12 @@
                    :x (+ 2 (* bar-width x-range))
                    :y (- bar-height (* y-factor value))}
             (ui/format value 0)])]]
-     (let [sig-figs (if (->> datasets
-                             (map first)
-                             (every? (fn [x] (< 1 x))))
-                      0
-                      2)]
+     (let [sig-figs (or (:fraction-digits opts)
+                        (if (->> datasets
+                                 (map first)
+                                 (every? (fn [x] (< 1 x))))
+                          0
+                          2))]
        [:div {:tw "flex flex-col text-right tabular-nums -mt-2px justify-between"}
         (for [[label-index [value bound?]]
               (let [current-labels (->> datasets
@@ -179,7 +186,8 @@
           ^{:key label-index}
           [:div {:style {:font-size "0.5rem"
                          :line-height 1
-                         :opacity (if bound? 0.5 1)}}
+                         :opacity (if bound? 0.5 1)
+                         :font-weight (when-not bound? "bold")}}
            (ui/format value sig-figs)])])]))
 
 (defn bar-graph-view [& values]

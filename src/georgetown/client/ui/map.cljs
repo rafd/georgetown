@@ -41,6 +41,9 @@
           [:a {:href (pages/path-for [:page/gazette {:island-id (:island/id island)}])
                :title "gazette"}
            "📈"]
+          [:a {:href (pages/path-for [:page/flows {:island-id (:island/id island)}])
+               :title "stocks and flows"}
+           "🔀"]
           [:a {:href (pages/path-for [:page/feed {:island-id (:island/id island)}])
                :title "feed"}
            "📰"]
