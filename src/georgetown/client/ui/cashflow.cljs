@@ -23,9 +23,36 @@
 
 (defn offer-tick-utilizations
   [offer]
-  (->> @state/offer-utilization-history
-       (map (fn [offer-id->utilization]
-              (or (offer-id->utilization (:offer/id offer))
+  (->> @state/tick-history
+       (map (fn [tick]
+              (or (get-in tick [:tick/offer-id->utilization (:offer/id offer)])
+                  0)))))
+
+(defn offer-active-ticks
+  [offer]
+  (let [shifts (:offerable/time-shifts (blueprints/offerables (:offer/type offer)))]
+    (->> @state/tick-history
+         (filter (fn [tick]
+                   (contains? shifts (time/epoch->shift (:tick/epoch tick))))))))
+
+(defn offer-active-tick-utilizations
+  [offer]
+  (->> (offer-active-ticks offer)
+       (map (fn [tick]
+              (or (get-in tick [:tick/offer-id->utilization (:offer/id offer)])
+                  0)))))
+
+(defn offer-active-tick-yields
+  [offer resource]
+  (->> (offer-active-ticks offer)
+       (map (fn [tick]
+              (get-in tick [:tick/offer-id->yields (:offer/id offer) resource])))))
+
+(defn improvement-tick-stock-amounts
+  [improvement-id resource]
+  (->> @state/tick-history
+       (map (fn [tick]
+              (or (get-in tick [:tick/improvement-id->stocks improvement-id resource])
                   0)))))
 
 (defn offer-with-net-amount

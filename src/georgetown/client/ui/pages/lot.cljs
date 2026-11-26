@@ -3,6 +3,7 @@
     [reagent.core :as r]
     [bloom.commons.debounce :as debounce]
     [bloom.commons.pages :as pages]
+    [georgetown.client.productivity :as productivity]
     [georgetown.client.state :as state]
     [georgetown.client.ui.cashflow :as cashflow]
     [georgetown.client.ui.common :as ui]
@@ -49,22 +50,6 @@
 (defn percent [value]
   (str (Math/round (* 100 value)) "%"))
 
-(defn mean [values]
-  (when (seq values)
-    (/ (reduce + values)
-       (count values))))
-
-(defn workers-skill
-  "mean skill productivity of this shift's workers; nil when nobody works"
-  [offer offerable]
-  (->> (:citizen/_offer offer)
-       (map (fn [citizen]
-              (production/skill-productivity citizen (:offerable/skill-productivity-weights offerable))))
-       mean))
-
-(defn job-offerable? [offerable]
-  (contains? offerable :offerable/skill-productivity-weights))
-
 (defn breakdown-row
   [{:keys [label value times? total?]}]
   [:tr {:tw (when total? "font-bold border-t-1")}
@@ -73,7 +58,7 @@
    [:td {:tw "pl-1 text-gray-500"} (when times? "×")]])
 
 (defn output-breakdown-popup-view
-  [{:keys [worker-count skill factor factors outputs]}]
+  [{:keys [worker-count skill factor factors outputs net-productivity]}]
   [:div {:tw "hidden group-hover:block absolute pointer-events-none z-10 top-full right-0 w-16rem bg-white border-1 p-1 shadow-md text-xs"}
    [:table {:tw "w-full"}
     [:tbody
@@ -98,38 +83,48 @@
      (for [{:output/keys [resource base-amount amount]} outputs]
        ^{:key resource}
        [:<>
-        [breakdown-row {:label "Max Possible Yield"
+        [breakdown-row {:label "Max Yield per Worker"
                         :value [ui/resource-amount base-amount 0 resource]}]
         [breakdown-row {:label "Yield"
                         :value [ui/resource-amount (* worker-count amount) 1 resource]
-                        :total? true}]])]]])
+                        :total? true}]])
+     [breakdown-row {:label "Net Productivity (Yield / Max)"
+                     :value (percent net-productivity)
+                     :total? true}]]]])
 
 (defn productivity-view
   [{:keys [lot offer offerable]}]
-  (let [island @state/island
-        skill (workers-skill offer offerable)
-        {:production/keys [factor factors outputs]}
-        (production/output-breakdown
-          (cond->
-            {:production/offer offer
-             :production/offerable offerable
-             :production/skill skill}
-            (:offerable/environment offerable)
-            (assoc :production/site (production/island-lot-site island lot)
-                   :production/day (production/current-day island))))]
+  (let [params (productivity/offer-production-params {:island @state/island
+                                                       :lot lot
+                                                       :offer offer
+                                                       :offerable offerable})
+        {:production/keys [factor factors outputs]} (production/output-breakdown params)
+        worker-count (count (:citizen/_offer offer))
+        capacity (or (:offerable/capacity offerable) 1)
+        net-productivity (productivity/net-productivity {:factor factor
+                                                         :worker-count worker-count
+                                                         :capacity capacity})]
     (when (seq outputs)
       [:div.productivity {:tw "group relative flex items-center gap-1"}
-       [:span (percent factor)]
-       [ui/resource-icons (map :output/resource outputs)]
-       [ui/pie {:tw "w-0.6rem h-0.6rem"
-                :bg-color "#ddd"
-                :fg-color "green"}
-        (min factor 1.0)]
-       [output-breakdown-popup-view {:worker-count (count (:citizen/_offer offer))
-                                     :skill skill
+       (for [{:output/keys [resource base-amount amount]} outputs]
+         ^{:key resource}
+         [:div {:tw "flex items-center gap-1"}
+          [:span {:tw "tabular-nums"}
+           (ui/format (* worker-count amount) 1)
+           " / "]
+          [ui/resource-amount (* capacity base-amount) 0 resource]
+          [ui/pie {:tw "w-0.6rem h-0.6rem"
+                   :bg-color "#ddd"
+                   :fg-color "green"}
+           (min net-productivity 1.0)]
+          (when offer
+            [dataviz/multi-sparkline (cashflow/offer-active-tick-yields offer resource)])])
+       [output-breakdown-popup-view {:worker-count worker-count
+                                     :skill (:production/skill params)
                                      :factor factor
                                      :factors factors
-                                     :outputs outputs}]])))
+                                     :outputs outputs
+                                     :net-productivity net-productivity}]])))
 
 (defn monthly-sparkline-view
   [monthly]
@@ -151,7 +146,7 @@
         [:td (percent (production/output-factor params))]]
        [:tr
         [:td (str label " (year)")]
-        [:td (percent (mean monthly))]]
+        [:td (percent (productivity/mean monthly))]]
        [:tr
         [:td (str label " Jan–Dec")]
         [:td [monthly-sparkline-view monthly]]]])))
@@ -395,8 +390,9 @@
                                               first
                                               :stock/amount)]]
                         ^{:key resource}
-                        [:div {:tw "bg-gray-100 rounded px-1"}
-                         [ui/resource-amount (or amount 0) 1 resource]])]))
+                        [:div {:tw "flex items-center gap-1 bg-gray-100 rounded px-1"}
+                         [ui/resource-amount (or amount 0) 1 resource]
+                         [dataviz/multi-sparkline (cashflow/improvement-tick-stock-amounts (:improvement/id improvement) resource)]])]))
 
                  [:div.action
                   (doall
@@ -421,7 +417,7 @@
                         (let [utilization (or (:offer/utilization offer) 0)]
                           [:div.utilization {:tw "flex items-center gap-1"
                                              :title (str (Math/round (* utilization 100)) "%")}
-                           (when (job-offerable? offerable)
+                           (when (productivity/job-offerable? offerable)
                              [:span {:title "workers"} "👷"])
                            (when-let [capacity (:offerable/capacity offerable)]
                              [:span (Math/round (* utilization capacity)) " / " capacity])
@@ -430,9 +426,10 @@
                                     :fg-color "green"}
                             utilization]
                            (when offer
-                             [dataviz/multi-sparkline (cashflow/offer-tick-utilizations offer)])])
-                        (when (job-offerable? offerable)
-                          [:div {:tw "ml-2"}
+                             [dataviz/multi-sparkline (cashflow/offer-active-tick-utilizations offer)])])
+                        (when (productivity/job-offerable? offerable)
+                          [:div {:tw "ml-2 flex items-center gap-2"}
+                           [:span {:tw "text-gray-500"} "→"]
                            [productivity-view {:lot lot
                                                :offer offer
                                                :offerable offerable}]])]

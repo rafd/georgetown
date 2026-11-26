@@ -4,6 +4,8 @@
     [com.rpl.specter :as x]
     [bloom.commons.ajax :as ajax]
     [reagent.core :as r]
+    [georgetown.client.productivity :as productivity]
+    [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.time :as time]))
 
 (defn exec!
@@ -37,7 +39,7 @@
 
 (defonce private-stats-history (r/atom '()))
 (defonce public-stats-history (r/atom '()))
-(defonce offer-utilization-history (r/atom '()))
+(defonce tick-history (r/atom '()))
 
 (defonce money-balance
   (r/reaction
@@ -92,7 +94,42 @@
     (reset! actor nil)
     (reset! public-stats-history '())
     (reset! private-stats-history '())
-    (reset! offer-utilization-history '())))
+    (reset! tick-history '())))
+
+(defn offer-yields
+  [improvement-id->lot offer]
+  (let [offerable (blueprints/offerables (:offer/type offer))]
+    (when (productivity/job-offerable? offerable)
+      (productivity/offer-yields
+        {:island @island
+         :lot (improvement-id->lot (:improvement/id (:improvement/_offers offer)))
+         :offer offer
+         :offerable offerable}))))
+
+(defn tick-history-entry
+  [epoch]
+  (let [improvement-id->lot (->> (:island/lots @island)
+                                 (filter :lot/improvement)
+                                 (map (fn [lot]
+                                        [(:improvement/id (:lot/improvement lot)) lot]))
+                                 (into {}))]
+    {:tick/epoch epoch
+     :tick/offer-id->utilization (->> @offers
+                                      (map (fn [offer]
+                                             [(:offer/id offer) (:offer/utilization offer)]))
+                                      (into {}))
+     :tick/offer-id->yields (->> @offers
+                                  (map (fn [offer]
+                                         [(:offer/id offer) (offer-yields improvement-id->lot offer)]))
+                                       (into {}))
+     :tick/improvement-id->stocks (->> @improvements
+                                       (map (fn [improvement]
+                                              [(:improvement/id improvement)
+                                               (->> (:improvement/stocks improvement)
+                                                    (map (fn [stock]
+                                                           [(:stock/resource stock) (:stock/amount stock)]))
+                                                    (into {}))]))
+                                       (into {}))}))
 
 (defn get-island-state []
   (when @island-id
@@ -119,14 +156,10 @@
                                      (swap! private-stats-history
                                             (fn [prev]
                                               (take 360 (conj prev (:actor/private-stats (:client-state/actor client-state))))))
-                                     (swap! offer-utilization-history
+                                     (swap! tick-history
                                             (fn [prev]
                                               (take (* 7 time/ticks-per-day)
-                                                    (conj prev
-                                                          (->> @offers
-                                                               (map (fn [offer]
-                                                                      [(:offer/id offer) (:offer/utilization offer)]))
-                                                               (into {}))))))))
+                                                    (conj prev (tick-history-entry (:sim.out/epoch public-stats))))))))
                                  (js/setTimeout get-island-state 0))})))
 
 (defonce _watcher
