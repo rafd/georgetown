@@ -115,8 +115,9 @@
                                  :offer/type
                                  :offer/amount
                                  :offer/utilization
-                                 ;; this shift's workers, for the output breakdown
+                                 ;; this shift's workers
                                  {:citizen/_offer [:citizen/id
+                                                   :citizen/name
                                                    :citizen/skill.intellect
                                                    :citizen/skill.fitness
                                                    :citizen/skill.social]}

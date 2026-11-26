@@ -151,6 +151,15 @@
         [:td (str label " Jan–Dec")]
         [:td [monthly-sparkline-view monthly]]]])))
 
+(defn offer-citizens-view
+  [offer]
+  (when-let [citizens (seq (:citizen/_offer offer))]
+    [:div.citizens {:tw "flex flex-wrap gap-x-1 text-xs"}
+     (for [citizen (sort-by ui/citizen-display-name citizens)]
+       ^{:key (:citizen/id citizen)}
+       [events/citizen-view {:citizen-id (:citizen/id citizen)
+                             :citizen-name (:citizen/name citizen)}])]))
+
 (defn offer-amount-view
   [{:keys [offer-amount improvement-id offerable-id]}]
   [:div.offer-amount
@@ -448,7 +457,8 @@
                               :improvement-id (:improvement/id improvement)}]
                             (let [[_ money-resource per-resource] (:var/unit offerable-var)]
                               [ui/resource-icons [money-resource per-resource]])]))
-                       [offerable-effects-view offer offerable]]))
+                       [offerable-effects-view offer offerable]
+                       [offer-citizens-view offer]]))
 
                   [lot-income-view lot]
 
