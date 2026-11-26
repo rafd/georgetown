@@ -68,6 +68,7 @@
      #'game.actors.government/citizens-dividend
      #'game.money/stabilization-rate
      #'game.money/demurrage
+     #'game.money/citizens-demurrage
      #'game.money/close-private-stats]]
 
    ;; improvements before deeds, which link them to the actor

@@ -10,15 +10,14 @@
   ;; bad things happen when actors lose all their money, and when citizens lose all their money
   ;; target a 50:50 split, with larger % the further away from 50:50
   ;; which should act as a regulator
-  ;; y = 0.005 * ln( x / ( 1 - x ) )
-  (cond
-    (<= ratio 0)
-    10
-    (<= 1 ratio)
-    0.01
-    :else
-    (- 1 (* 0.005 (Math/log (/ ratio
-                               (- 1 ratio)))))))
+  ;; y = 1 - 0.005 * ln( x / ( 1 - x ) ), x clamped to [0.01, 0.99]
+  (let [x (-> ratio (max 0.01) (min 0.99))]
+    (- 1 (* 0.005 (Math/log (/ x (- 1 x)))))))
+
+(defn citizen-rate
+  "Citizens get the mirror of the oligarch rate"
+  [oligarch-rate]
+  (- 2 oligarch-rate))
 
 (defn actor-type-money-total [db actor-type]
   (or (d/q '[:find (sum ?amount) .
@@ -43,16 +42,14 @@
            db)
       0.0))
 
-(defn net-money-total [db]
-  (+ (actor-type-money-total db :actor.type/state)
-     (actor-type-money-total db :actor.type/oligarch)
-     (citizen-money-total db)))
-
-(defn cash-ratio [db]
-  (let [net-money (net-money-total db)]
-    (if (zero? net-money)
-      0
-      (/ (actor-type-money-total db :actor.type/oligarch) net-money))))
+(defn cash-ratio
+  "Oligarchs' share of oligarch + citizen money"
+  [db]
+  (let [oligarch-money (actor-type-money-total db :actor.type/oligarch)
+        private-money (+ oligarch-money (citizen-money-total db))]
+    (if (pos? private-money)
+      (/ oligarch-money private-money)
+      0)))
 
 (defn demurrage-delta [money rate]
   (- (* money rate) money))
@@ -83,6 +80,21 @@
   [:tr/update ?government-stock :stock/amount - (demurrage-delta ?money ?rate)]
   [:tr/update ?actor :actor/private-stats assoc
    :stats.private/stabilization-payment (double (demurrage-delta ?money ?rate))])
+
+(tr/defrule citizens-demurrage
+  "Citizen cash moves opposite to oligarch cash; the government is the counterparty"
+  :what
+  [_ :island/stabilization-rate ?rate]
+  [?government :actor/type :actor.type/state]
+  [?government :actor/stocks ?government-stock]
+  [?government-stock :stock/resource :resource/money]
+  [?citizen :citizen/stocks ?stock]
+  [?stock :stock/resource :resource/money]
+  [?stock :stock/amount ?money]
+  [(pos? ?money)]
+  :then
+  [:tr/update ?stock :stock/amount + (demurrage-delta ?money (citizen-rate ?rate))]
+  [:tr/update ?government-stock :stock/amount - (demurrage-delta ?money (citizen-rate ?rate))])
 
 (defn closed-private-stats
   [{:stats.private/keys [opening-balance stabilization-payment]} money]

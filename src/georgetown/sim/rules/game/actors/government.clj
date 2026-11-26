@@ -20,7 +20,7 @@
   [:tr/update ?government-stock :stock/amount + ?rate])
 
 (defn citizen-share [government-balance population]
-  (/ (* constants/citizens-dividend-rate government-balance)
+  (/ (* constants/citizens-dividend-rate (max 0 government-balance))
      population))
 
 (tr/defrule citizens-dividend
