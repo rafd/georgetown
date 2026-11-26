@@ -4,7 +4,8 @@
 
 ;; cljs has no ratios, use division
 
-(def citizen-food-stock-target 8)
+;; citizens eat 1 food per tick
+(def citizen-food-stock-target (* 7 time/ticks-per-day))
 (def hungry-stress-increase 0.05)
 (def unhoused-stress-increase 0.10)
 (def learn-rate 0.001)
