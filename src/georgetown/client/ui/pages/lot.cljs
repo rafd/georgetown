@@ -426,7 +426,11 @@
                                     :fg-color "green"}
                             utilization]
                            (when offer
-                             [dataviz/multi-sparkline (cashflow/offer-active-tick-utilizations offer)])])
+                             [dataviz/multi-sparkline
+                              (let [utilizations (cashflow/offer-active-tick-utilizations offer)]
+                                (if-let [capacity (:offerable/capacity offerable)]
+                                  (map (fn [u] (* u capacity)) utilizations)
+                                  utilizations))])])
                         (when (productivity/job-offerable? offerable)
                           [:div {:tw "ml-2 flex items-center gap-2"}
                            [:span {:tw "text-gray-500"} "→"]
