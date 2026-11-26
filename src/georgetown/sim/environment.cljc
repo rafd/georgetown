@@ -168,7 +168,8 @@
 
 ;; wild food (foraging, hunting, fishing)
 ;; land: law of the minimum on heat and water (as Miami NPP model),
-;; times the edible part (closed warm canopy = most growth is wood)
+;; times the edible part (closed warm canopy = most growth is wood;
+;; open land feeds grazers, which hunters eat)
 
 ;; degrees C -> factor
 (def wild-warmth-curve
@@ -202,11 +203,13 @@
         canopy (* warm (smoothstep 0.6 0.9 moisture))]
     (- 1 (* wild-canopy-penalty canopy))))
 
+;; min, not product: cold and dry together are not penalized twice
 (defn wild-land-yield [mean-temperature moisture]
   (* (min (wild-warmth mean-temperature)
           (wild-wetness moisture))
      (wild-edible-fraction mean-temperature moisture)))
 
+;; coastal foragers had the highest densities (fish, shellfish)
 (def wild-coast-yield 0.5)
 
 (defn wild-yield [{:site/keys [mean-temperature moisture coastal? water?]}]
@@ -217,8 +220,10 @@
         (- 1 (* (- 1 land) (- 1 wild-coast-yield)))
         land))))
 
-(def wild-minimum-season-factor 0.4)
+;; worst-month share of peak; winter hunting, roots and nuts
+(def wild-minimum-season-factor 0.3)
 
+;; current warmth relative to the lot's warmest month; tropics barely change
 (defn wild-season-factor [{:site/keys [latitude elevation]} day]
   (let [warmest (wild-warmth (climate/lot-warmest-temperature latitude elevation))]
     (if (pos? warmest)
