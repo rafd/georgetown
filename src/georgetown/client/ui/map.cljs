@@ -29,20 +29,39 @@
               {:citizen/id (:citizen/id citizen)
                :citizen/name (:citizen/name citizen)
                :citizen/idle? (nil? (:citizen/offer citizen))
+               :lot/id (get-in citizen [:citizen/lot :lot/id])
                :lot/x (get-in citizen [:citizen/lot :lot/x])
                :lot/y (get-in citizen [:citizen/lot :lot/y])}))))
 
 (defn jitter
   "Stable offset within a tile, 0.15..0.85 on each axis"
-  [citizen-id]
-  (let [seed (hash citizen-id)]
+  [{:keys [citizen-id lot-id visit-start-epoch]}]
+  (let [seed (hash [citizen-id lot-id visit-start-epoch])]
     [(+ 0.15 (* 0.7 (/ (mod seed 997) 997)))
      (+ 0.15 (* 0.7 (/ (mod (quot seed 997) 991) 991)))]))
 
+(defn citizen-visits
+  "Newest first; consecutive ticks at the same lot are one visit"
+  [citizen-id]
+  (->> @state/public-stats-history
+       ;; newest first in the cache
+       (keep (fn [stats]
+               (when-let [lot-id (get-in stats [:sim.out/citizen-states citizen-id :citizen-state/lot-id])]
+                 {:lot-id lot-id
+                  :epoch (:sim.out/epoch stats)})))
+       (partition-by :lot-id)
+       (map (fn [ticks]
+              {:visit/lot-id (:lot-id (first ticks))
+               :visit/start-epoch (:epoch (last ticks))}))))
+
 (defn citizen-dot
   [position]
-  (let [{:lot/keys [x y]} position
-        [dx dy] (jitter (:citizen/id position))]
+  (let [{:lot/keys [id x y]} position
+        current-visit (first (citizen-visits (:citizen/id position)))
+        [dx dy] (jitter {:citizen-id (:citizen/id position)
+                         :lot-id id
+                         :visit-start-epoch (when (= id (:visit/lot-id current-visit))
+                                              (:visit/start-epoch current-visit))})]
     [:div.citizen
      {:title (ui/citizen-display-name position)
       :style {:position "absolute"
@@ -71,6 +90,52 @@
    (for [position (citizen-positions island)]
      ^{:key (:citizen/id position)}
      [citizen-dot position])])
+
+(def citizen-path-length 10)
+
+(defn citizen-path-points
+  "Newest last; consecutive repeats collapsed"
+  [island citizen-id]
+  (let [lot-id->lot (->> (:island/lots island)
+                         (map (fn [lot]
+                                [(:lot/id lot) lot]))
+                         (into {}))]
+    (->> (citizen-visits citizen-id)
+         (take citizen-path-length)
+         reverse
+         (keep (fn [visit]
+                 (when-let [{:lot/keys [x y]} (lot-id->lot (:visit/lot-id visit))]
+                   (let [[dx dy] (jitter {:citizen-id citizen-id
+                                          :lot-id (:visit/lot-id visit)
+                                          :visit-start-epoch (:visit/start-epoch visit)})]
+                     [(+ 1 x dx)
+                      (+ 1 y dy)])))))))
+
+(defn citizen-path-layer
+  [{:keys [island citizen-id lot-count-width lot-count-height]}]
+  (let [points (citizen-path-points island citizen-id)
+        point-count (count points)]
+    (when (seq points)
+      [:svg {:tw "absolute inset-0 pointer-events-none z-10"
+             :width "100%"
+             :height "100%"
+             :viewBox (str "0 0 " (+ 2 lot-count-width) " " (+ 2 lot-count-height))}
+       (doall
+         (for [[index [[x1 y1] [x2 y2]]] (->> points
+                                              (partition 2 1)
+                                              (map-indexed vector))]
+           ^{:key (str "segment-" index)}
+           [:line {:x1 x1
+                   :y1 y1
+                   :x2 x2
+                   :y2 y2
+                   :stroke "white"
+                   :stroke-width 2
+                   :stroke-dasharray "4 3"
+                   :stroke-linecap "round"
+                   :vector-effect "non-scaling-stroke"
+                   ;; point-count - 1 segments; newest is fully opaque
+                   :opacity (/ (inc index) (dec point-count))}]))])))
 
 (defn map-view []
   [:div.wrapper {:tw "relative w-60% h-screen bg-blue-500"}
@@ -208,6 +273,12 @@
                                         :bg-color "#333"
                                         :fg-color "green"}
                                 (:offer/utilization offer)]]])]])])]))]))
+          (let [[page-id {:keys [citizen-id]}] (pages/->args @pages/current-page)]
+            (when (= :page/citizen page-id)
+              [citizen-path-layer {:island island
+                                   :citizen-id citizen-id
+                                   :lot-count-width lot-count-width
+                                   :lot-count-height lot-count-height}]))
           [citizens-layer island]]]]))])
 
 (defn page-wrapper
