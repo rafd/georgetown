@@ -2,16 +2,6 @@
   (:require
     [georgetown.sim.time :as time]))
 
-;; a tick is one shift; 4 ticks per simulated day
-(def shift-order
-  [:time-shift/morning
-   :time-shift/afternoon
-   :time-shift/evening
-   :time-shift/night])
-
-(defn epoch->shift [epoch]
-  (nth shift-order (mod epoch (count shift-order))))
-
 ;; cljs has no ratios, use division
 
 (def citizen-food-stock-target 8)

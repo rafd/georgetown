@@ -1,10 +1,10 @@
 (ns georgetown.sim.rules.game.shelter-market
   (:require
     [georgetown.sim.blueprints :as blueprints]
-    [georgetown.sim.constants :as constants]
     [georgetown.sim.market :as m]
     [georgetown.sim.rules.engine :as tr]
-    [georgetown.sim.rules.util.view :as view]))
+    [georgetown.sim.rules.util.view :as view]
+    [georgetown.sim.time :as time]))
 
 (defn housing-tenders
   [world]
@@ -38,7 +38,7 @@
   "At night, housing offers set the shelter clearing price; allocation decides who rents"
   :what
   [?island :island/epoch ?epoch]
-  [(constants/epoch->shift ?epoch) ?shift]
+  [(time/epoch->shift ?epoch) ?shift]
   [(= :time-shift/night ?shift)]
   [?market :market/resource :resource/shelter]
   [(shelter-market-stats $) ?stats]

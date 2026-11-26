@@ -2,8 +2,8 @@
   (:require
     [hyperfiddle.rcf :as rcf]
     [georgetown.sim.blueprints :as blueprints]
-    [georgetown.sim.climate :as climate]
     [georgetown.sim.environment :as environment]
+    [georgetown.sim.time :as time]
     [georgetown.sim.types :as types]))
 
 (def factor-labels
@@ -88,7 +88,7 @@
                 (environment/combined-factor factors))))))
 
 (defn current-day [island]
-  (climate/day-of-year (:island/epoch island)))
+  (time/epoch->day-of-year (:island/epoch island)))
 
 (rcf/tests
   "skill-productivity"

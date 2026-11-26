@@ -3,10 +3,10 @@
     [datascript.core :as d]
     [georgetown.sim.actor-actions :as actions]
     [georgetown.sim.blueprints :as blueprints]
-    [georgetown.sim.constants :as constants]
     [georgetown.sim.debt :as debt]
     [georgetown.sim.rules.engine :as tr]
-    [georgetown.sim.rules.util.view :as view]))
+    [georgetown.sim.rules.util.view :as view]
+    [georgetown.sim.time :as time]))
 
 (defn bot-ids [world]
   (->> (view/oligarchs world)
@@ -22,7 +22,7 @@
   "At night, bot oligarchs set house rents to the shelter clearing price"
   :what
   [?island :island/epoch ?epoch]
-  [(constants/epoch->shift ?epoch) ?shift]
+  [(time/epoch->shift ?epoch) ?shift]
   [(= :time-shift/night ?shift)]
   [?market :market/resource :resource/shelter]
   [?market :market/stats ?stats]
@@ -101,7 +101,7 @@
   "At night, bot oligarchs borrow and build a house when rent covers the loan payment"
   :what
   [?island :island/epoch ?epoch]
-  [(constants/epoch->shift ?epoch) ?shift]
+  [(time/epoch->shift ?epoch) ?shift]
   [(= :time-shift/night ?shift)]
   [(house-investments $) [[?actor-id ?lot-id] ...]]
   [?actor :actor/id ?actor-id]

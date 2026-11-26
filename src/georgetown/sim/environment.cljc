@@ -2,7 +2,8 @@
   (:require
     [hyperfiddle.rcf :as rcf]
     [georgetown.sim.biome :as biome]
-    [georgetown.sim.climate :as climate]))
+    [georgetown.sim.climate :as climate]
+    [georgetown.sim.time :as time]))
 
 (defn piecewise-linear
   "points are [x y] with increasing x; flat outside the first and last point"
@@ -97,10 +98,7 @@
   [environment site]
   (->> (range 12)
        (map (fn [month]
-              (let [mid-month-day (-> (* (+ month 0.5) (/ climate/days-per-year 12))
-                                      Math/floor
-                                      long)]
-                [month (environment-factors environment site mid-month-day)])))))
+              [month (environment-factors environment site (time/mid-month-day-of-year month))]))))
 
 (defn annual-mean-factor [environment site]
   (let [monthly (->> (monthly-factors environment site)

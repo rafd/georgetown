@@ -1,8 +1,8 @@
 (ns georgetown.sim.rules.util.island
   (:require
     [datascript.core :as d]
-    [georgetown.sim.constants :as constants]
-    [georgetown.sim.environment :as environment]))
+    [georgetown.sim.environment :as environment]
+    [georgetown.sim.time :as time]))
 
 ;; queries on a rule's island db
 
@@ -25,7 +25,7 @@
        db))
 
 (defn shift [db]
-  (constants/epoch->shift (epoch db)))
+  (time/epoch->shift (epoch db)))
 
 (defn market-stats [db resource]
   (d/q '[:find ?stats .

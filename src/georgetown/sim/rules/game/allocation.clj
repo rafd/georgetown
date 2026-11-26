@@ -8,6 +8,7 @@
     [georgetown.sim.constants :as constants]
     [georgetown.sim.rules.engine :as tr]
     [georgetown.sim.rules.util.view :as view]
+    [georgetown.sim.time :as time]
     [georgetown.sim.util.math :as math]))
 
 (defn offer-effective-capacity
@@ -174,7 +175,7 @@
   "At night, citizens without shelter are unhoused"
   :what
   [?island :island/epoch ?epoch]
-  [(constants/epoch->shift ?epoch) ?shift]
+  [(time/epoch->shift ?epoch) ?shift]
   [(= :time-shift/night ?shift)]
   [?citizen :citizen/id _]
   (not [?citizen :citizen/tags :citizen.tag/unhoused])
@@ -186,7 +187,7 @@
   "At night, citizens with shelter are no longer unhoused"
   :what
   [?island :island/epoch ?epoch]
-  [(constants/epoch->shift ?epoch) ?shift]
+  [(time/epoch->shift ?epoch) ?shift]
   [(= :time-shift/night ?shift)]
   [?citizen :citizen/tags :citizen.tag/unhoused]
   [(housed? $ ?citizen)]
@@ -197,7 +198,7 @@
   "At night, unhoused citizens become stressed"
   :what
   [?island :island/epoch ?epoch]
-  [(constants/epoch->shift ?epoch) ?shift]
+  [(time/epoch->shift ?epoch) ?shift]
   [(= :time-shift/night ?shift)]
   [?citizen :citizen/tags :citizen.tag/unhoused]
   [?citizen :citizen/physical-stress ?physical-stress]

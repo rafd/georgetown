@@ -2,13 +2,13 @@
   (:require
     [datascript.core :as d]
     [georgetown.sim.blueprints :as blueprints]
-    [georgetown.sim.climate :as climate]
     [georgetown.sim.constants :as constants]
     [georgetown.sim.environment :as environment]
     [georgetown.sim.production :as production]
     [georgetown.sim.rules.engine :as tr]
     [georgetown.sim.rules.util.island :as island]
     [georgetown.sim.rules.util.stocks :as stocks]
+    [georgetown.sim.time :as time]
     [georgetown.sim.util.math :as math]))
 
 ;; each citizen's :citizen/offer is the time offer that shift-allocation assigned for this shift
@@ -78,7 +78,7 @@
                                                      (:offerable/skill-productivity-weights offerable))}
                                 (:offerable/environment offerable)
                                 (assoc :production/site (lot-site db lot-eid)
-                                       :production/day (climate/day-of-year (island/epoch db)))))
+                                       :production/day (time/epoch->day-of-year (island/epoch db)))))
         holders {:citizen [citizen-eid :citizen/stocks]
                  :actor [actor-eid :actor/stocks]
                  :improvement [improvement-eid :improvement/stocks]}]
@@ -178,7 +178,7 @@
   "At night, who rented and what they paid complete the shelter market stats"
   :what
   [?island :island/epoch ?epoch]
-  [(constants/epoch->shift ?epoch) ?shift]
+  [(time/epoch->shift ?epoch) ?shift]
   [(= :time-shift/night ?shift)]
   [?market :market/resource :resource/shelter]
   [?market :market/stats ?stats]

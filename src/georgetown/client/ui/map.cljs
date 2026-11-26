@@ -2,11 +2,11 @@
   (:require
     [reagent.core :as r]
     [bloom.commons.pages :as pages]
-    [georgetown.sim.blueprints :as blueprints]
     [georgetown.client.state :as state]
     [georgetown.client.ui.common :as ui]
     [georgetown.sim.biome :as biome]
-    [georgetown.sim.constants :as constants]))
+    [georgetown.sim.blueprints :as blueprints]
+    [georgetown.sim.time :as time]))
 
 (def tile-size 4)
 
@@ -17,13 +17,6 @@
   (r/with-let [v (state/exec-atom! :query/version {})]
     [:a {:href "https://github.com/rafd/georgetown"}
      "v." (or (:version @v) "???")]))
-
-(defn date [epoch]
-  ;; September 2, 1839 (Henry George's birthday) + elapsed days
-  ;; an epoch is one shift, several shifts per day
-  (let [date (js/Date. 1839 8 2)]
-    (.setDate date (+ 1 (quot epoch (count constants/shift-order))))
-    (.toLocaleDateString date "en-CA" #js {:year "numeric" :month "numeric" :day "numeric"})))
 
 (defn map-view []
   [:div.wrapper {:tw "relative w-60% h-screen bg-blue-500"}
@@ -56,8 +49,8 @@
            "👤"]]
          [:div.epoch {:tw "bg-white px-1"}
           [ui/value-with-icon
-           (date (:island/epoch island))
-           [ui/shift-indicator #{(constants/epoch->shift (:island/epoch island))}]]]
+           (time/format-date (:island/epoch island))
+           [ui/shift-indicator #{(time/epoch->shift (:island/epoch island))}]]]
          [:div.joy {:tw "bg-white px-1"}
           [ui/resource-amount (:island/joy island) 0 :resource/joy]]
          [:div.population {:tw "bg-white px-1"}

@@ -6,7 +6,6 @@
     [georgetown.client.ui.dataviz :as dataviz]
     [georgetown.client.ui.map :as map]
     [georgetown.sim.blueprints :as blueprints]
-    [georgetown.sim.constants :as constants]
     [georgetown.sim.time :as time]))
 
 ;; fixed at generation, don't change over a citizen's lifetime
@@ -96,7 +95,7 @@
                                    [(:sim.out/epoch stats) tick-state]))))
         by-day (->> tick-states
                     (group-by (fn [[epoch _]]
-                                (quot epoch time/ticks-per-day))))]
+                                (time/epoch->day epoch))))]
     [:div
      [:h4 {:tw "text-xs font-bold"} "Activity History"]
      (if (empty? tick-states)
@@ -108,7 +107,7 @@
          [:thead
           [:tr {:tw "text-xs text-gray-500"}
            [:th {:tw "text-right"} "Day"]
-           (for [shift constants/shift-order]
+           (for [shift time/shift-order]
              ^{:key shift}
              [:th (name shift)])
            [:th {:tw "text-right"} "money"]
@@ -123,12 +122,12 @@
                   :let [day-states (by-day day)
                         shift->tick-state (->> day-states
                                                (map (fn [[epoch tick-state]]
-                                                      [(constants/epoch->shift epoch) tick-state]))
+                                                      [(time/epoch->shift epoch) tick-state]))
                                                (into {}))]]
               ^{:key day}
               [:tr
                [:td {:tw "text-sm text-right tabular-nums"} day]
-               (for [shift constants/shift-order]
+               (for [shift time/shift-order]
                  ^{:key shift}
                  [:td {:tw "text-center"}
                   [activity-cell (:citizen-state/last-activity (shift->tick-state shift))]])

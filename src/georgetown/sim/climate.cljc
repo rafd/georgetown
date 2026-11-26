@@ -3,22 +3,10 @@
     [hyperfiddle.rcf :as rcf]
     [georgetown.sim.time :as time]))
 
-(def days-per-year 365)
-
-;; northern spring equinox
-(def start-day-of-year 80)
-
 ;; northern summer solstice (172) + 30 days of lag
 (def warmest-day-of-year 202)
 
 (def lapse-rate-per-metre (/ 6.5 1000))
-
-(defn day-of-year
-  "0-based; epoch 0 is the northern spring equinox"
-  [epoch]
-  (-> (quot epoch time/ticks-per-day)
-      (+ start-day-of-year)
-      (mod days-per-year)))
 
 (defn southern? [latitude]
   (neg? latitude))
@@ -42,7 +30,7 @@
 
 (defn solar-declination [day]
   (* 23.44 (Math/sin (/ (* 2 Math/PI (+ 284 day))
-                        days-per-year))))
+                        time/days-per-year))))
 
 (defn sun-hours [latitude day]
   (let [hour-angle-cosine (* -1
@@ -65,7 +53,7 @@
        (* hemisphere-sign
           (seasonal-amplitude latitude)
           (Math/cos (/ (* 2 Math/PI (- day warmest-day-of-year))
-                       days-per-year))))))
+                       time/days-per-year))))))
 
 (defn elevation->metres
   "elevation is 0..1"
@@ -95,7 +83,7 @@
   "equator has ~12 sun hours all year"
   (every? (fn [day]
             (< 11.9 (sun-hours 0 day) 12.1))
-          (range days-per-year)) := true
+          (range time/days-per-year)) := true
 
   "50 N: long summer days, short winter days"
   (< 15.5 (sun-hours 50 172) 16.6) := true
@@ -107,7 +95,5 @@
      (sea-level-temperature 40 warmest-day-of-year)) := false
   (season -40 200) := :season/winter
 
-  "new island starts in spring"
-  (day-of-year 0) := 80
-  (season 10 (day-of-year 0)) := :season/spring
-  (day-of-year time/ticks-per-year) := 80)
+  "new island starts in late northern summer"
+  (season 10 (time/epoch->day-of-year 0)) := :season/summer)

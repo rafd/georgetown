@@ -2,12 +2,12 @@
   (:require
     [georgetown.sim.actor-actions :as actions]
     [georgetown.sim.blueprints :as blueprints]
-    [georgetown.sim.constants :as constants]
     [georgetown.sim.environment :as environment]
     [georgetown.sim.rules.engine :as tr]
     [georgetown.sim.rules.game.allocation :as allocation]
     [georgetown.sim.rules.util.island :as island]
     [georgetown.sim.rules.util.view :as view]
+    [georgetown.sim.time :as time]
     [georgetown.sim.util.math :as math]))
 
 (defn vacant-homestead-shelter
@@ -59,7 +59,7 @@
   "At night, the homesteader builds free homesteads for unhoused citizens"
   :what
   [?island :island/epoch ?epoch]
-  [(constants/epoch->shift ?epoch) ?shift]
+  [(time/epoch->shift ?epoch) ?shift]
   [(= :time-shift/night ?shift)]
   [(homestead-lot-ids $) [?lot-id ...]]
   [?lot :lot/id ?lot-id]
