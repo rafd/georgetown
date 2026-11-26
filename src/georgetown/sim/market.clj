@@ -3,6 +3,20 @@
     [hyperfiddle.rcf :as rcf]
     [georgetown.sim.citizen :as citizen]))
 
+;; doubles from (* ratio total) can end a hair below the integer they stand for
+(def whole-units-tolerance 1e-9)
+
+(defn whole-units
+  [amount]
+  (if (double? amount)
+    (Math/floor (+ amount whole-units-tolerance))
+    (quot amount 1)))
+
+(rcf/tests
+  (whole-units 6.999999999999999) := 7.0
+  (whole-units 6.5) := 6.0
+  (whole-units 13/2) := 6)
+
 (defn market
   [demand-resource demand-amount supply-resource max-supply-amount tenders]
   (let [tenders (->> tenders
@@ -68,30 +82,33 @@
                                             (/ supply-remaining
                                                supply-consumed)
                                             1))
-                               ;; requiring integer amounts of non-money
-                               ratio (if (zero? ratio)
-                                       0
-                                       (* ratio
-                                          (cond
-                                            (= :resource/money supply-resource)
-                                            (/ (quot (* ratio demand-filled) 1)
-                                               (* ratio demand-filled))
-                                            (= :resource/money demand-resource)
-                                            (/ (quot (* ratio supply-consumed) 1)
-                                               (* ratio supply-consumed))
-                                            :else
-                                            1)))]
+                               ;; integer amounts of non-money, added as is, not as (* ratio total)
+                               [ratio group-demand-filled group-supply-consumed]
+                               (cond
+                                 (= :resource/money supply-resource)
+                                 (let [units (whole-units (* ratio demand-filled))
+                                       ratio (/ units demand-filled)]
+                                   [ratio units (/ (* units supply-consumed) demand-filled)])
+
+                                 (= :resource/money demand-resource)
+                                 (let [units (whole-units (* ratio supply-consumed))
+                                       ratio (/ units supply-consumed)]
+                                   [ratio (/ (* units demand-filled) supply-consumed) units])
+
+                                 :else
+                                 [ratio (* ratio demand-filled) (* ratio supply-consumed)])]
                            (-> memo
                                (assoc ::done? true)
                                (assoc :market/clearing-unit-price price)
-                               (update :market/demand-filled + (* ratio demand-filled))
-                               (update :market/supply-consumed + (* ratio supply-consumed))
+                               (update :market/demand-filled + group-demand-filled)
+                               (update :market/supply-consumed + group-supply-consumed)
                                (update :market/tenders concat
                                        (->> tenders
                                             (map (fn [tender]
                                                    (assoc tender
                                                      :tender/fill-ratio ratio
-                                                     :tender/fill-amount (* ratio (get-in tender [:tender/supply 1])))))))))
+                                                     :tender/fill-amount (/ (* group-demand-filled (get-in tender [:tender/supply 1]))
+                                                                            demand-filled))))))))
 
                          ;; filled completely, move on
                          :else
@@ -245,6 +262,22 @@
              :tender/id 2
              :tender/fill-ratio 750/1000
              :tender/fill-amount 750N}]}
+
+  "demand < supply (partial, doubles): demand-filled is a whole unit, equal to the fills"
+  (let [result (market
+                 :resource/food
+                 7
+                 :resource/money
+                 ##Inf
+                 [{:tender/supply [:resource/food 25.0]
+                   :tender/demand [:resource/money 50.0]
+                   :tender/id 1}])]
+    [(:market/demand-filled result)
+     (:market/supply-consumed result)
+     (->> (:market/tenders result)
+          (map :tender/fill-amount)
+          (reduce +))])
+  := [7.0 14.0 7.0]
 
   "demand == supply"
   (market
