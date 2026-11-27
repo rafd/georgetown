@@ -9,7 +9,7 @@
 (def hungry-stress-increase 0.05)
 (def unhoused-stress-increase 0.10)
 ;; physical stress per lot of distance travelled to an offer
-(def travel-stress-per-lot 0.005)
+(def travel-stress-per-lot 0.01)
 (def learn-rate 0.001)
 (def stress-amp-base 0.0001)
 (def skill-decline-base 0.0001)
