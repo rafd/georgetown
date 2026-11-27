@@ -54,12 +54,13 @@
    :flow/birth "births"
    :flow/immigration "immigration"
    :flow/death "deaths"
-   :flow/emigration "emigration"})
+   :flow/emigration "emigration"
+   :flow/decay "decay"})
 
 (def offer-group-labels
   {[:resource/money :flow/jobs] "wages"
    [:resource/food :flow/jobs] "farming"
-   [:resource/labour :flow/jobs] "work"
+   [:resource/work :flow/jobs] "work"
    [:resource/money :flow/rent] "rent"
    [:resource/money :flow/services] "services"
    [:resource/food :flow/services] "foraging"})
@@ -195,8 +196,9 @@
                    [:sector/oligarchs :sector/outside :flow/interest]
                    [:sector/oligarchs :sector/outside :flow/loan-payment]
                    [:sector/oligarchs :sector/outside :flow/write-off]]
-   :resource/labour [[:sector/improvements :sector/outside :flow/jobs]
-                     [:sector/improvements :sector/outside :flow/food-selling]]
+   :resource/work [[:sector/improvements :sector/outside :flow/jobs]
+                   [:sector/improvements :sector/outside :flow/food-selling]
+                   [:sector/improvements :sector/outside :flow/decay]]
    :resource/citizen [[:sector/citizens :sector/outside :flow/birth]
                       [:sector/citizens :sector/outside :flow/immigration]
                       [:sector/citizens :sector/outside :flow/death]
@@ -331,9 +333,9 @@
                :resource :resource/food}
               {:title "debt"
                :resource :resource/debt}
-              {:title "labour"
-               :resource :resource/labour
-               ;; labour flows are fractions
+              {:title "work"
+               :resource :resource/work
+               ;; work flows are fractions
                :fraction-digits 2}]]
          ^{:key title}
          [diagram-section {:title title

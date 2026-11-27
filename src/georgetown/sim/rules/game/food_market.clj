@@ -19,7 +19,7 @@
                  (:tenders
                    (->> owner-offers
                         (reduce (fn [{:keys [remaining-food tenders]} offer]
-                                  (let [labour-needed (blueprints/effect-sum offer :effect.direction/from-self :resource/labour)
+                                  (let [work-needed (blueprints/effect-sum offer :effect.direction/from-self :resource/work)
                                         capacity (or (:offerable/capacity (blueprints/offerables (:offer/type offer)))
                                                      ##Inf)
                                         quantity (Math/floor
@@ -33,7 +33,7 @@
                                                      :tender/improvement-id (:offer/improvement-id offer)
                                                      :tender/unit-price (:offer/amount offer)
                                                      :tender/capacity capacity
-                                                     :tender/labour-per-unit labour-needed
+                                                     :tender/work-per-unit work-needed
                                                      :tender/supply [:resource/food quantity]
                                                      :tender/demand [:resource/money (* quantity (:offer/amount offer))]})}))
                                 {:remaining-food (view/actor-stock-amount world owner-id :resource/food)
@@ -58,7 +58,7 @@
 
 (defn offer-utilization
   ;; the tender fill ratio is relative to the stock-limited quantity,
-  ;; so it reads as full when the actor runs out of food or labour
+  ;; so it reads as full when the actor runs out of food or work
   [fill-amount capacity]
   (double
     (if (= ##Inf capacity)
@@ -145,12 +145,12 @@
   (stocks/add ?citizen :citizen/stocks :resource/money (- (* ?units ?average-price)) :flow/food-market)
   (stocks/add ?citizen :citizen/stocks :resource/food ?units :flow/food-market))
 
-(defn labour-per-unit
+(defn work-per-unit
   [offer-type amount]
   (blueprints/effect-sum {:offer/type offer-type
                           :offer/amount amount}
                          :effect.direction/from-self
-                         :resource/labour))
+                         :resource/work))
 
 (defn offer-capacity
   [offer-type]
@@ -158,7 +158,7 @@
       ##Inf))
 
 (tr/defrule food-sales
-  "Sellers are paid for the food they sold, and their improvement uses labour to sell it"
+  "Sellers are paid for the food they sold, and their improvement uses work to sell it"
   :what
   [?offer :offer/fill ?fill]
   [?offer :offer/type ?offer-type]
@@ -170,7 +170,7 @@
   :then
   (stocks/add ?actor :actor/stocks :resource/money (* ?fill ?unit-price) :flow/food-market)
   (stocks/add ?actor :actor/stocks :resource/food (- ?fill) :flow/food-market)
-  (stocks/add ?improvement :improvement/stocks :resource/labour (- (* ?fill (labour-per-unit ?offer-type ?unit-price))) :flow/food-selling)
+  (stocks/add ?improvement :improvement/stocks :resource/work (- (* ?fill (work-per-unit ?offer-type ?unit-price))) :flow/food-selling)
   [:db/add ?offer :offer/utilization (offer-utilization ?fill (offer-capacity ?offer-type))])
 
 (tr/defrule clear-food-orders

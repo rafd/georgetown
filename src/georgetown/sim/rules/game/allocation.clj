@@ -223,12 +223,12 @@
 
 (rcf/tests
   "shift-time-offers"
-  (let [world-with-labour
-        (fn [labour]
+  (let [world-with-work
+        (fn [work]
           {:world/shift :time-shift/morning
            :world/improvements {:gym {:improvement/type :improvement.type/gym
-                                      :improvement/stocks {:resource/labour {:stock/resource :resource/labour
-                                                                             :stock/amount labour}}}
+                                      :improvement/stocks {:resource/work {:stock/resource :resource/work
+                                                                           :stock/amount work}}}
                                 :park {:improvement/type :improvement.type/park
                                        :improvement/stocks {}}}
            :world/offers [{:offer/id :workout
@@ -255,19 +255,19 @@
                       [(:offer/id offer) (:allocate/capacity offer)]))
                (into {})))]
 
-    "no labour stock: labour-consuming offer is dropped; others keep blueprint capacity"
-    (capacities-by-offer-id (world-with-labour 0.0))
+    "no work stock: work-consuming offer is dropped; others keep blueprint capacity"
+    (capacities-by-offer-id (world-with-work 0.0))
     := {:gym-job 1
         :stroll 50}
 
-    "labour stock limits capacity (0.12 / 0.05 per workout = 2)"
-    (capacities-by-offer-id (world-with-labour 0.12))
+    "work stock limits capacity (0.12 / 0.05 per workout = 2)"
+    (capacities-by-offer-id (world-with-work 0.12))
     := {:workout 2.0
         :gym-job 1
         :stroll 50}
 
-    "ample labour stock: blueprint capacity wins"
-    (capacities-by-offer-id (world-with-labour 100.0))
+    "ample work stock: blueprint capacity wins"
+    (capacities-by-offer-id (world-with-work 100.0))
     := {:workout 15
         :gym-job 1
         :stroll 50})

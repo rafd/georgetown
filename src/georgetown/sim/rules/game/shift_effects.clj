@@ -106,6 +106,29 @@
   :then
   (stocks/add ?holder ?stocks-attr ?resource ?amount ?offer-type))
 
+(defn decaying-stocks
+  "[improvement resource delta] per improvement stock whose blueprint sets a decay"
+  [db]
+  (->> (d/q '[:find ?improvement ?improvement-type ?resource ?amount
+              :where
+              [?improvement :improvement/type ?improvement-type]
+              [?improvement :improvement/stocks ?stock]
+              [?stock :stock/resource ?resource]
+              [?stock :stock/amount ?amount]]
+            db)
+       (keep (fn [[improvement improvement-type resource amount]]
+               (when-let [decay (blueprints/stock-decay improvement-type resource)]
+                 (when (pos? amount)
+                   [improvement resource (- (* amount decay))]))))))
+
+(tr/defrule stock-decay
+  "Improvement stocks lose a blueprint-set fraction each tick"
+  :what
+  [?island :island/id _]
+  [(decaying-stocks $) [[?improvement ?resource ?delta] ...]]
+  :then
+  (stocks/add ?improvement :improvement/stocks ?resource ?delta :flow/decay))
+
 (defn food-production
   "net food that assigned offers add to all stocks; transfers between holders cancel out"
   [db]

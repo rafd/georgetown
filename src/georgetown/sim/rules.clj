@@ -20,7 +20,8 @@
 (def phases
   [[:phase/open
     [#'game.bookkeeping/open-private-stats
-     #'game.bookkeeping/reset-utilizations]]
+     #'game.bookkeeping/reset-utilizations
+     #'game.shift-effects/stock-decay]]
 
    [:phase/markets
     [#'game.food-market/food-market

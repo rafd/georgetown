@@ -41,7 +41,12 @@
          :resource/icon "👷"
          :resource/label "labour"
          :resource/unit-label "hour"
-         :resource/description "1 hour of work by 1 person"}
+         :resource/description "1 shift of job time by 1 person"}
+        {:resource/id :resource/work
+         :resource/icon "🛠"
+         :resource/label "work"
+         :resource/unit-label "unit"
+         :resource/description "Output of job time, scaled by productivity; services use it"}
          ]
        (key-by :resource/id)))
 
@@ -74,7 +79,8 @@
    [:blueprint/stocks {:optional true}
     [:vector
      [:map {:closed true}
-      [:stock/resource Resource]]]]
+      [:stock/resource Resource]
+      [:stock/decay {:optional true} [:double {:min 0 :max 1}]]]]]
    [:blueprint/offerables
     [:vector
      [:and

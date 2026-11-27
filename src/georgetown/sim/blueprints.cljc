@@ -208,7 +208,8 @@
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
          :blueprint/price 5000
-         :blueprint/stocks [{:stock/resource :resource/labour}]
+         :blueprint/stocks [{:stock/resource :resource/work
+                            :stock/decay 0.02}]
          :blueprint/offerables
          [{:offerable/id :offer/food-market.job
            :offerable/label "Job"
@@ -232,7 +233,7 @@
             [:effect.direction/to-citizen :resource/money :var/job-rate]
             [:effect.direction/to-citizen :citizen/physical-stress 0.02]
             [:effect.direction/to-citizen :citizen/mental-stress 0.02]
-            [:effect.direction/to-self :resource/labour 1]
+            [:effect.direction/to-self :resource/work 1]
             [:effect.direction/from-actor :resource/money :var/job-rate]]}
 
           {:offerable/id :offer/food-market.offer
@@ -252,7 +253,7 @@
            :offerable/effects
            [[:effect.direction/from-citizen :resource/money :var/food-price]
             [:effect.direction/to-citizen :resource/food 1]
-            [:effect.direction/from-self :resource/labour 0.05]
+            [:effect.direction/from-self :resource/work 0.05]
             [:effect.direction/from-actor :resource/food 1]
             [:effect.direction/to-actor :resource/money :var/food-price]]}]}
 
@@ -263,7 +264,8 @@
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
          :blueprint/price 25000
-         :blueprint/stocks [{:stock/resource :resource/labour}]
+         :blueprint/stocks [{:stock/resource :resource/work
+                            :stock/decay 0.02}]
          :blueprint/offerables
          [{:offerable/id :offer/super-market.job
            :offerable/label "Job"
@@ -287,7 +289,7 @@
             [:effect.direction/to-citizen :resource/money :var/job-rate]
             [:effect.direction/to-citizen :citizen/physical-stress 0.02]
             [:effect.direction/to-citizen :citizen/mental-stress 0.02]
-            [:effect.direction/to-self :resource/labour 1]
+            [:effect.direction/to-self :resource/work 1]
             [:effect.direction/from-actor :resource/money :var/job-rate]]}
 
           {:offerable/id :offer/super-market.offer
@@ -307,7 +309,7 @@
            :offerable/effects
            [[:effect.direction/from-citizen :resource/money :var/food-price]
             [:effect.direction/to-citizen :resource/food 1]
-            [:effect.direction/from-self :resource/labour 0.05]
+            [:effect.direction/from-self :resource/work 0.05]
             [:effect.direction/from-actor :resource/food 1]
             [:effect.direction/to-actor :resource/money :var/food-price]]}]}
 
@@ -352,7 +354,8 @@
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
          :blueprint/price 20000
-         :blueprint/stocks [{:stock/resource :resource/labour}]
+         :blueprint/stocks [{:stock/resource :resource/work
+                            :stock/decay 0.03}]
          :blueprint/offerables
          [{:offerable/id :offer/movie-theatre.job
            :offerable/label "Job"
@@ -375,7 +378,7 @@
             [:effect.direction/to-citizen :resource/money :var/job-rate]
             [:effect.direction/to-citizen :citizen/physical-stress 0.01]
             [:effect.direction/to-citizen :citizen/mental-stress 0.02]
-            [:effect.direction/to-self :resource/labour 1]
+            [:effect.direction/to-self :resource/work 1]
             [:effect.direction/from-actor :resource/money :var/job-rate]]}
           {:offerable/id :offer/movie-theatre.screening
            :offerable/label "Movie Screening"
@@ -394,7 +397,7 @@
            [[:effect.direction/from-citizen :resource/time 1]
             [:effect.direction/from-citizen :resource/money :var/ticket-price]
             [:effect.direction/to-citizen :citizen/mental-stress -0.15]
-            [:effect.direction/from-self :resource/labour 0.1]
+            [:effect.direction/from-self :resource/work 0.1]
             [:effect.direction/to-actor :resource/money :var/ticket-price]]}]}
 
         {:blueprint/id :improvement.type/gym
@@ -404,7 +407,8 @@
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
          :blueprint/price 10000
-         :blueprint/stocks [{:stock/resource :resource/labour}]
+         :blueprint/stocks [{:stock/resource :resource/work
+                            :stock/decay 0.02}]
          :blueprint/offerables
          [{:offerable/id :offer/gym.job
            :offerable/label "Job"
@@ -428,7 +432,7 @@
             [:effect.direction/to-citizen :resource/money :var/job-rate]
             [:effect.direction/to-citizen :citizen/physical-stress 0.02]
             [:effect.direction/to-citizen :citizen/mental-stress 0.01]
-            [:effect.direction/to-self :resource/labour 1]
+            [:effect.direction/to-self :resource/work 1]
             [:effect.direction/from-actor :resource/money :var/job-rate]]}
           {:offerable/id :offer/gym.workout
            :offerable/label "Workout"
@@ -450,7 +454,7 @@
             [:effect.direction/to-citizen :citizen/skill.fitness 0.01]
             [:effect.direction/to-citizen :citizen/mental-stress -0.05]
             [:effect.direction/to-citizen :citizen/physical-stress 0.02]
-            [:effect.direction/from-self :resource/labour 0.05]
+            [:effect.direction/from-self :resource/work 0.05]
             [:effect.direction/to-actor :resource/money :var/entry-fee]]}]}
 
         {:blueprint/id :improvement.type/library
@@ -489,7 +493,8 @@
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
          :blueprint/price 15000
-         :blueprint/stocks [{:stock/resource :resource/labour}]
+         :blueprint/stocks [{:stock/resource :resource/work
+                            :stock/decay 0.03}]
          :blueprint/offerables
          [{:offerable/id :offer/pub.job
            :offerable/label "Job"
@@ -511,7 +516,7 @@
             [:effect.direction/to-citizen :resource/money :var/job-rate]
             [:effect.direction/to-citizen :citizen/physical-stress 0.01]
             [:effect.direction/to-citizen :citizen/mental-stress 0.03]
-            [:effect.direction/to-self :resource/labour 1]
+            [:effect.direction/to-self :resource/work 1]
             [:effect.direction/from-actor :resource/money :var/job-rate]]}
           {:offerable/id :offer/pub.night-out
            :offerable/label "A Night Out"
@@ -531,7 +536,7 @@
             [:effect.direction/to-citizen :citizen/mental-stress -0.1]
             [:effect.direction/to-citizen :citizen/skill.social 0.01]
             [:effect.direction/to-citizen :citizen/physical-stress 0.02]
-            [:effect.direction/from-self :resource/labour 0.1]
+            [:effect.direction/from-self :resource/work 0.1]
             [:effect.direction/to-actor :resource/money :var/drink-price]]}]}
 
         {:blueprint/id :improvement.type/spa
@@ -541,7 +546,8 @@
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
          :blueprint/price 30000
-         :blueprint/stocks [{:stock/resource :resource/labour}]
+         :blueprint/stocks [{:stock/resource :resource/work
+                            :stock/decay 0.03}]
          :blueprint/offerables
          [{:offerable/id :offer/spa.job
            :offerable/label "Job"
@@ -565,7 +571,7 @@
             [:effect.direction/to-citizen :resource/money :var/job-rate]
             [:effect.direction/to-citizen :citizen/physical-stress 0.01]
             [:effect.direction/to-citizen :citizen/mental-stress 0.02]
-            [:effect.direction/to-self :resource/labour 1]
+            [:effect.direction/to-self :resource/work 1]
             [:effect.direction/from-actor :resource/money :var/job-rate]]}
           {:offerable/id :offer/spa.treatment
            :offerable/label "Spa Treatment"
@@ -586,7 +592,7 @@
             [:effect.direction/from-citizen :resource/money :var/treatment-price]
             [:effect.direction/to-citizen :citizen/physical-stress -0.2]
             [:effect.direction/to-citizen :citizen/mental-stress -0.1]
-            [:effect.direction/from-self :resource/labour 0.25]
+            [:effect.direction/from-self :resource/work 0.25]
             [:effect.direction/to-actor :resource/money :var/treatment-price]]}]}
 
         {:blueprint/id :improvement.type/monument
@@ -631,6 +637,13 @@
   (if (biome/water? (:lot/elevation lot))
     :placement/water
     :placement/land))
+
+(defn stock-decay
+  [improvement-type resource]
+  (->> (:blueprint/stocks (blueprints improvement-type))
+       (some (fn [stock]
+               (when (= resource (:stock/resource stock))
+                 (:stock/decay stock))))))
 
 (defn placeable?
   [improvement-type lot]
