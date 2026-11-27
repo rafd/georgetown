@@ -400,7 +400,9 @@
                                               :stock/amount)]]
                         ^{:key resource}
                         [:div {:tw "flex items-center gap-1 bg-gray-100 rounded px-1"}
-                         [ui/resource-amount (or amount 0) 1 resource]
+                         (if-let [capacity (:stock/capacity blueprint-stock)]
+                           [ui/resource-amount-of-max (or amount 0) capacity 1 resource]
+                           [ui/resource-amount (or amount 0) 1 resource])
                          [dataviz/multi-sparkline (cashflow/improvement-tick-stock-amounts (:improvement/id improvement) resource)]])]))
 
                  [:div.action

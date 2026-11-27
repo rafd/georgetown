@@ -159,6 +159,7 @@
   [?lot :lot/deed ?deed]
   [?lot :lot/improvement ?improvement]
   :then
+  (stocks/departure ?improvement :improvement/stocks :flow/bankruptcy)
   [:db/retractEntity ?improvement])
 
 (tr/defrule foreclose-deeds

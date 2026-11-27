@@ -6,6 +6,8 @@
 
 ;; citizens eat 1 food per tick
 (def citizen-food-stock-target (* 7 time/ticks-per-day))
+;; fraction of citizen food that spoils each tick
+(def citizen-food-decay 0.002)
 (def hungry-stress-increase 0.05)
 (def unhoused-stress-increase 0.10)
 ;; physical stress per lot of distance travelled to an offer

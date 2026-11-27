@@ -42,23 +42,28 @@
            event-type)
       0))
 
-(defn actor-food-total [db]
+(defn improvement-food-total [db]
   (or (d/q '[:find (sum ?amount) .
              :with ?stock
              :where
-             [_ :actor/stocks ?stock]
+             [_ :improvement/stocks ?stock]
              [?stock :stock/resource :resource/food]
              [?stock :stock/amount ?amount]]
            db)
       0.0))
 
-(defn actor-type-food-total [db actor-type]
+(defn actor-type-improvement-food-total
+  "Food held by the improvements of actors of this type"
+  [db actor-type]
   (or (d/q '[:find (sum ?amount) .
              :with ?stock
              :in $ ?actor-type
              :where
              [?actor :actor/type ?actor-type]
-             [?actor :actor/stocks ?stock]
+             [?actor :actor/deeds ?deed]
+             [?lot :lot/deed ?deed]
+             [?lot :lot/improvement ?improvement]
+             [?improvement :improvement/stocks ?stock]
              [?stock :stock/resource :resource/food]
              [?stock :stock/amount ?amount]]
            db
@@ -167,9 +172,9 @@
             :sim.out/flows (or (:island/flows (d/entity db (island/island-eid db))) {})
             :sim.out/resources {:resource/food (island/market-stats db :resource/food)
                                 :resource/shelter (island/market-stats db :resource/shelter)}}
-           {:sim.out/total-food (+ (actor-food-total db)
+           {:sim.out/total-food (+ (improvement-food-total db)
                                    (:sim.out/total-citizen-food citizen-out))
-            :sim.out/oligarch-food (actor-type-food-total db :actor.type/oligarch)}
+            :sim.out/oligarch-food (actor-type-improvement-food-total db :actor.type/oligarch)}
            citizen-out
            (money-stats db)
            (labour-stats db))

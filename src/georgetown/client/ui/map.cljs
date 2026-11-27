@@ -6,7 +6,8 @@
     [georgetown.client.ui.common :as ui]
     [georgetown.sim.biome :as biome]
     [georgetown.sim.blueprints :as blueprints]
-    [georgetown.sim.time :as time]))
+    [georgetown.sim.time :as time]
+    [georgetown.sim.types :as types]))
 
 (def tile-size 4)
 
@@ -137,6 +138,34 @@
                    ;; point-count - 1 segments; newest is fully opaque
                    :opacity (/ (inc index) (dec point-count))}]))])))
 
+(defn stock-badge
+  [{:keys [resource amount capacity]}]
+  [:div.stock
+   {:tw "bg-black px-0.75 py-0.5 gap-0.5 flex items-center"
+    :style {:font-size "0.5em"}}
+   [:div (:resource/icon (types/resources resource))]
+   [:div {:title (str (Math/round amount) " / " capacity
+                      " (" (Math/round (* 100 (/ amount capacity))) "%)")}
+    [ui/pie {:tw "w-0.6rem h-0.6rem"
+             :bg-color "#333"
+             :fg-color "orange"}
+     (min 1 (/ amount capacity))]]])
+
+(defn storage-stocks
+  "Stocks of the improvement that its blueprint marks as storage"
+  [improvement-type stocks]
+  (for [blueprint-stock (:blueprint/stocks (blueprints/blueprints improvement-type))
+        :when (and (= :stock.role/storage (:stock/role blueprint-stock))
+                   (:stock/capacity blueprint-stock))
+        :let [resource (:stock/resource blueprint-stock)]]
+    {:resource resource
+     :capacity (:stock/capacity blueprint-stock)
+     :amount (or (->> stocks
+                      (some (fn [stock]
+                              (when (= resource (:stock/resource stock))
+                                (:stock/amount stock)))))
+                 0)}))
+
 (defn map-view []
   [:div.wrapper {:tw "relative w-60% h-screen bg-blue-500"}
    (when-let [island @state/island]
@@ -147,7 +176,12 @@
            lot-count-height (inc y-range)
            improvement-id->offers (->> @state/offers
                                        (group-by (fn [offer]
-                                                   (:improvement/id (:improvement/_offers offer)))))]
+                                                   (:improvement/id (:improvement/_offers offer)))))
+           ;; only the actor's own improvements carry stocks
+           improvement-id->stocks (->> @state/improvements
+                                       (map (fn [improvement]
+                                              [(:improvement/id improvement) (:improvement/stocks improvement)]))
+                                       (into {}))]
        [:<>
         [:div.menu {:tw "absolute top-0 left-0 right-0 z-20 px-1 flex justify-between"}
          [:div {:tw "space-x-1"}
@@ -252,6 +286,10 @@
                           [:div.offers
                            {:tw "absolute bottom-0 left-0 right-0 flex justify-between"
                             :style {:font-size "0.3em"}}
+                           (for [stock (storage-stocks (:improvement/type improvement)
+                                                       (improvement-id->stocks (:improvement/id improvement)))]
+                             ^{:key (:resource stock)}
+                             [stock-badge stock])
                            (for [offer (->> improvement
                                             :improvement/id
                                             improvement-id->offers

@@ -52,11 +52,21 @@
    :actor.type/state :sector/government
    :actor.type/homesteader :sector/homesteaders})
 
+(defn improvement-owner
+  [improvement-entity]
+  (some-> (single (:lot/_improvement improvement-entity))
+          :lot/deed
+          :actor/_deeds
+          single))
+
 (defn sector
+  "Improvement stocks count toward their owner's sector"
   [holder-entity stocks-attr]
   (case stocks-attr
     :citizen/stocks :sector/citizens
-    :improvement/stocks :sector/improvements
+    :improvement/stocks (if-let [owner (improvement-owner holder-entity)]
+                          (actor-type->sector (:actor/type owner))
+                          :sector/improvements)
     :actor/stocks (actor-type->sector (:actor/type holder-entity))))
 
 (defn holder-island

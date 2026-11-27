@@ -127,6 +127,12 @@
       resource-id?s
       (list resource-id?s))]])
 
+(defn resource-amount-of-max
+  [amount max-amount sig-figs resource-id]
+  [value-with-icon
+   (str (format amount sig-figs) " / " (format max-amount 0))
+   [resource-icons (list resource-id)]])
+
 (defn button [opts & content]
   [:button (assoc opts
              :tw "bg-gray-500 text-white px-1 inline-flex items-center whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed")

@@ -46,7 +46,7 @@
       [:div {:tw kv-row-tw}
        [ui/label-with-info
         "oligarch stock"
-        "total food held by oligarchs"]
+        "total food held by oligarchs, in their farms, silos and markets"]
        [ui/resource-amount (:sim.out/oligarch-food stats) 0 :resource/food]]
       [:div {:tw kv-row-tw}
        [ui/label-with-info
@@ -77,7 +77,7 @@
       [:div {:tw kv-row-tw}
        [ui/label-with-info
         "total stock"
-        "total food held by actors and citizens"]
+        "total food held by improvements and citizens"]
        [ui/resource-amount (:sim.out/total-food stats) 0 :resource/food]]]
      [:td
       [sparkline-label "production"]

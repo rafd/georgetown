@@ -129,6 +129,16 @@
   :then
   (stocks/add ?improvement :improvement/stocks ?resource ?delta :flow/decay))
 
+(tr/defrule citizen-food-decay
+  "Citizen food spoils slowly"
+  :what
+  [?citizen :citizen/stocks ?stock]
+  [?stock :stock/resource :resource/food]
+  [?stock :stock/amount ?amount]
+  [(pos? ?amount)]
+  :then
+  (stocks/add ?citizen :citizen/stocks :resource/food (- (* ?amount constants/citizen-food-decay)) :flow/decay))
+
 (defn food-production
   "net food that assigned offers add to all stocks; transfers between holders cancel out"
   [db]

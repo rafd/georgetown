@@ -7,6 +7,7 @@
     [georgetown.sim.rules.game.bookkeeping :as game.bookkeeping]
     [georgetown.sim.rules.game.citizens :as game.citizens]
     [georgetown.sim.rules.game.eating :as game.eating]
+    [georgetown.sim.rules.game.food-logistics :as game.food-logistics]
     [georgetown.sim.rules.game.food-market :as game.food-market]
     [georgetown.sim.rules.game.loans :as game.loans]
     [georgetown.sim.rules.game.money :as game.money]
@@ -21,7 +22,14 @@
   [[:phase/open
     [#'game.bookkeeping/open-private-stats
      #'game.bookkeeping/reset-utilizations
-     #'game.shift-effects/stock-decay]]
+     #'game.shift-effects/stock-decay
+     #'game.shift-effects/citizen-food-decay]]
+
+   ;; silos first, so the oldest food reaches the markets first
+   [:phase/logistics
+    [#'game.food-logistics/silos->markets
+     #'game.food-logistics/farms->markets
+     #'game.food-logistics/farms->silos]]
 
    [:phase/markets
     [#'game.food-market/food-market

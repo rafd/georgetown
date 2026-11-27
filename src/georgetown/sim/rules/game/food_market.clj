@@ -9,35 +9,25 @@
     [georgetown.sim.rules.util.view :as view]))
 
 (defn food-sale-tenders
-  "Sequential per actor, so combined offers cannot sell more food than the actor holds."
   [world]
   (->> (:world/offers world)
        (filter (fn [offer]
                  (= :offer.category/food-sale (:offer/category offer))))
-       (group-by :offer/owner-id)
-       (mapcat (fn [[owner-id owner-offers]]
-                 (:tenders
-                   (->> owner-offers
-                        (reduce (fn [{:keys [remaining-food tenders]} offer]
-                                  (let [work-needed (blueprints/effect-sum offer :effect.direction/from-self :resource/work)
-                                        capacity (or (:offerable/capacity (blueprints/offerables (:offer/type offer)))
-                                                     ##Inf)
-                                        quantity (Math/floor
-                                                   (min remaining-food
-                                                        capacity
-                                                        (view/offer-stock-limited-uses world offer)))]
-                                    {:remaining-food (- remaining-food quantity)
-                                     :tenders (conj tenders
-                                                    {:tender/offer-id (:offer/id offer)
-                                                     :tender/actor-id owner-id
-                                                     :tender/improvement-id (:offer/improvement-id offer)
-                                                     :tender/unit-price (:offer/amount offer)
-                                                     :tender/capacity capacity
-                                                     :tender/work-per-unit work-needed
-                                                     :tender/supply [:resource/food quantity]
-                                                     :tender/demand [:resource/money (* quantity (:offer/amount offer))]})}))
-                                {:remaining-food (view/actor-stock-amount world owner-id :resource/food)
-                                 :tenders []})))))))
+       (map (fn [offer]
+              (let [capacity (or (:offerable/capacity (blueprints/offerables (:offer/type offer)))
+                                 ##Inf)
+                    ;; stock-limited by the market's own food and work
+                    quantity (Math/floor
+                               (min capacity
+                                    (view/offer-stock-limited-uses world offer)))]
+                {:tender/offer-id (:offer/id offer)
+                 :tender/actor-id (:offer/owner-id offer)
+                 :tender/improvement-id (:offer/improvement-id offer)
+                 :tender/unit-price (:offer/amount offer)
+                 :tender/capacity capacity
+                 :tender/work-per-unit (blueprints/effect-sum offer :effect.direction/from-self :resource/work)
+                 :tender/supply [:resource/food quantity]
+                 :tender/demand [:resource/money (* quantity (:offer/amount offer))]})))))
 
 (defn ration-round-robin
   "Returns citizen-id -> units; 1 unit per order per round until supply runs out."
@@ -145,12 +135,30 @@
   (stocks/add ?citizen :citizen/stocks :resource/money (- (* ?units ?average-price)) :flow/food-market)
   (stocks/add ?citizen :citizen/stocks :resource/food ?units :flow/food-market))
 
-(defn work-per-unit
+(defn self-uses
+  "[resource amount-per-unit] per resource the offer takes from its improvement's stocks"
   [offer-type amount]
-  (blueprints/effect-sum {:offer/type offer-type
-                          :offer/amount amount}
-                         :effect.direction/from-self
-                         :resource/work))
+  (let [offer {:offer/type offer-type
+               :offer/amount amount}]
+    (->> (:offerable/effects (blueprints/offerables offer-type))
+         (keep (fn [[direction resource _amount]]
+                 (when (= :effect.direction/from-self direction)
+                   resource)))
+         distinct
+         (map (fn [resource]
+                [resource (blueprints/effect-sum offer :effect.direction/from-self resource)])))))
+
+(defn self-use-flow
+  [resource]
+  (if (= :resource/work resource)
+    :flow/food-selling
+    :flow/food-market))
+
+(defn self-use-txs
+  [improvement offer-type unit-price fill]
+  (->> (self-uses offer-type unit-price)
+       (map (fn [[resource per-unit]]
+              (stocks/add improvement :improvement/stocks resource (- (* fill per-unit)) (self-use-flow resource))))))
 
 (defn offer-capacity
   [offer-type]
@@ -158,7 +166,7 @@
       ##Inf))
 
 (tr/defrule food-sales
-  "Sellers are paid for the food they sold, and their improvement uses work to sell it"
+  "Sellers are paid for the food they sold, which leaves their market's stock along with the work to sell it"
   :what
   [?offer :offer/fill ?fill]
   [?offer :offer/type ?offer-type]
@@ -169,8 +177,7 @@
   [?actor :actor/deeds ?deed]
   :then
   (stocks/add ?actor :actor/stocks :resource/money (* ?fill ?unit-price) :flow/food-market)
-  (stocks/add ?actor :actor/stocks :resource/food (- ?fill) :flow/food-market)
-  (stocks/add ?improvement :improvement/stocks :resource/work (- (* ?fill (work-per-unit ?offer-type ?unit-price))) :flow/food-selling)
+  (self-use-txs ?improvement ?offer-type ?unit-price ?fill)
   [:db/add ?offer :offer/utilization (offer-utilization ?fill (offer-capacity ?offer-type))])
 
 (tr/defrule clear-food-orders

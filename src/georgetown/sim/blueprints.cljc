@@ -143,6 +143,9 @@
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
          :blueprint/price 5000
+         :blueprint/stocks [{:stock/resource :resource/food
+                            :stock/role :stock.role/output
+                            :stock/decay 0.05}]
          :blueprint/offerables
          [{:offerable/id :offer/farm.job
            :offerable/label "Job"
@@ -167,7 +170,7 @@
             [:effect.direction/to-citizen :citizen/physical-stress 0.05]
             [:effect.direction/to-citizen :citizen/mental-stress 0.01]
             [:effect.direction/from-actor :resource/money :var/job-rate]
-            [:effect.direction/to-actor :resource/food 40]]}]}
+            [:effect.direction/to-self :resource/food 40]]}]}
 
         {:blueprint/id :improvement.type/fish-farm
          :blueprint/label "Fish Farm"
@@ -176,6 +179,9 @@
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/water}
          :blueprint/price 7500
+         :blueprint/stocks [{:stock/resource :resource/food
+                            :stock/role :stock.role/output
+                            :stock/decay 0.05}]
          :blueprint/offerables
          [{:offerable/id :offer/fish-farm.job
            :offerable/label "Job"
@@ -199,7 +205,7 @@
             [:effect.direction/to-citizen :citizen/physical-stress 0.06]
             [:effect.direction/to-citizen :citizen/mental-stress 0.01]
             [:effect.direction/from-actor :resource/money :var/job-rate]
-            [:effect.direction/to-actor :resource/food 12]]}]}
+            [:effect.direction/to-self :resource/food 12]]}]}
 
         {:blueprint/id :improvement.type/food-market
          :blueprint/label "Food Market"
@@ -209,7 +215,11 @@
          :blueprint/placements #{:placement/land}
          :blueprint/price 5000
          :blueprint/stocks [{:stock/resource :resource/work
-                            :stock/decay 0.02}]
+                            :stock/decay 0.02}
+                           {:stock/resource :resource/food
+                            :stock/role :stock.role/input
+                            :stock/capacity 500.0
+                            :stock/decay 0.01}]
          :blueprint/offerables
          [{:offerable/id :offer/food-market.job
            :offerable/label "Job"
@@ -254,7 +264,7 @@
            [[:effect.direction/from-citizen :resource/money :var/food-price]
             [:effect.direction/to-citizen :resource/food 1]
             [:effect.direction/from-self :resource/work 0.05]
-            [:effect.direction/from-actor :resource/food 1]
+            [:effect.direction/from-self :resource/food 1]
             [:effect.direction/to-actor :resource/money :var/food-price]]}]}
 
         {:blueprint/id :improvement.type/super-market
@@ -265,7 +275,11 @@
          :blueprint/placements #{:placement/land}
          :blueprint/price 25000
          :blueprint/stocks [{:stock/resource :resource/work
-                            :stock/decay 0.02}]
+                            :stock/decay 0.02}
+                           {:stock/resource :resource/food
+                            :stock/role :stock.role/input
+                            :stock/capacity 5000.0
+                            :stock/decay 0.01}]
          :blueprint/offerables
          [{:offerable/id :offer/super-market.job
            :offerable/label "Job"
@@ -310,7 +324,7 @@
            [[:effect.direction/from-citizen :resource/money :var/food-price]
             [:effect.direction/to-citizen :resource/food 1]
             [:effect.direction/from-self :resource/work 0.05]
-            [:effect.direction/from-actor :resource/food 1]
+            [:effect.direction/from-self :resource/food 1]
             [:effect.direction/to-actor :resource/money :var/food-price]]}]}
 
         {:blueprint/id :improvement.type/big-farm
@@ -320,6 +334,9 @@
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
          :blueprint/price 50000
+         :blueprint/stocks [{:stock/resource :resource/food
+                            :stock/role :stock.role/output
+                            :stock/decay 0.05}]
          :blueprint/offerables
          [{:offerable/id :offer/big-farm.job
            :offerable/label "Job"
@@ -345,7 +362,33 @@
             [:effect.direction/to-citizen :citizen/physical-stress 0.04]
             [:effect.direction/to-citizen :citizen/mental-stress 0.01]
             [:effect.direction/from-actor :resource/money :var/job-rate]
-            [:effect.direction/to-actor :resource/food 80]]}]}
+            [:effect.direction/to-self :resource/food 80]]}]}
+
+        {:blueprint/id :improvement.type/silo
+         :blueprint/label "Silo"
+         :blueprint/icon "🛢️"
+         :blueprint/description "Stores food from farms for markets"
+         :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
+         :blueprint/price 5000
+         :blueprint/stocks [{:stock/resource :resource/food
+                            :stock/role :stock.role/storage
+                            :stock/capacity 5000.0
+                            :stock/decay 0.002}]
+         :blueprint/offerables []}
+
+        {:blueprint/id :improvement.type/big-silo
+         :blueprint/label "Big Silo"
+         :blueprint/icon "🏭"
+         :blueprint/description "Stores lots of food from farms for markets"
+         :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
+         :blueprint/price 40000
+         :blueprint/stocks [{:stock/resource :resource/food
+                            :stock/role :stock.role/storage
+                            :stock/capacity 50000.0
+                            :stock/decay 0.002}]
+         :blueprint/offerables []}
 
         {:blueprint/id :improvement.type/movie-theatre
          :blueprint/label "Movie Theatre"
@@ -638,12 +681,26 @@
     :placement/water
     :placement/land))
 
-(defn stock-decay
+(defn blueprint-stock
   [improvement-type resource]
   (->> (:blueprint/stocks (blueprints improvement-type))
        (some (fn [stock]
                (when (= resource (:stock/resource stock))
-                 (:stock/decay stock))))))
+                 stock)))))
+
+(defn stock-decay
+  [improvement-type resource]
+  (:stock/decay (blueprint-stock improvement-type resource)))
+
+(defn stock-capacity
+  "##Inf when the blueprint sets no capacity"
+  [improvement-type resource]
+  (or (:stock/capacity (blueprint-stock improvement-type resource))
+      ##Inf))
+
+(defn stock-role
+  [improvement-type resource]
+  (:stock/role (blueprint-stock improvement-type resource)))
 
 (defn placeable?
   [improvement-type lot]

@@ -55,7 +55,8 @@
    :flow/immigration "immigration"
    :flow/death "deaths"
    :flow/emigration "emigration"
-   :flow/decay "decay"})
+   :flow/decay "decay"
+   :flow/logistics "logistics"})
 
 (def offer-group-labels
   {[:resource/money :flow/jobs] "wages"
@@ -188,17 +189,19 @@
                     [:sector/citizens :sector/outside :flow/death]]
    :resource/food [[:sector/oligarchs :sector/citizens :flow/food-market]
                    [:sector/oligarchs :sector/outside :flow/jobs]
+                   [:sector/oligarchs :sector/outside :flow/decay]
                    [:sector/citizens :sector/outside :flow/services]
                    [:sector/citizens :sector/outside :flow/eating]
+                   [:sector/citizens :sector/outside :flow/decay]
                    [:sector/citizens :sector/outside :flow/emigration]
                    [:sector/citizens :sector/outside :flow/death]]
    :resource/debt [[:sector/oligarchs :sector/outside :flow/loan]
                    [:sector/oligarchs :sector/outside :flow/interest]
                    [:sector/oligarchs :sector/outside :flow/loan-payment]
                    [:sector/oligarchs :sector/outside :flow/write-off]]
-   :resource/work [[:sector/improvements :sector/outside :flow/jobs]
-                   [:sector/improvements :sector/outside :flow/food-selling]
-                   [:sector/improvements :sector/outside :flow/decay]]
+   :resource/work [[:sector/oligarchs :sector/outside :flow/jobs]
+                   [:sector/oligarchs :sector/outside :flow/food-selling]
+                   [:sector/oligarchs :sector/outside :flow/decay]]
    :resource/citizen [[:sector/citizens :sector/outside :flow/birth]
                       [:sector/citizens :sector/outside :flow/immigration]
                       [:sector/citizens :sector/outside :flow/death]

@@ -80,7 +80,10 @@
     [:vector
      [:map {:closed true}
       [:stock/resource Resource]
-      [:stock/decay {:optional true} [:double {:min 0 :max 1}]]]]]
+      [:stock/decay {:optional true} [:double {:min 0 :max 1}]]
+      [:stock/capacity {:optional true} [:double {:min 0}]]
+      ;; food logistics moves an actor's food output -> storage -> input
+      [:stock/role {:optional true} [:enum :stock.role/output :stock.role/storage :stock.role/input]]]]]
    [:blueprint/offerables
     [:vector
      [:and
