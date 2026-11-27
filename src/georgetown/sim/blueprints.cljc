@@ -256,6 +256,61 @@
             [:effect.direction/from-actor :resource/food 1]
             [:effect.direction/to-actor :resource/money :var/food-price]]}]}
 
+        {:blueprint/id :improvement.type/super-market
+         :blueprint/label "Super Market"
+         :blueprint/icon "🏪"
+         :blueprint/description "Actors sell food to Citizens"
+         :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
+         :blueprint/price 25000
+         :blueprint/stocks [{:stock/resource :resource/labour}]
+         :blueprint/offerables
+         [{:offerable/id :offer/super-market.job
+           :offerable/label "Job"
+           :offerable/icon "💼"
+           :offerable/activity-weights {:citizen/preference.spiritual-activity 0.0
+                                        :citizen/preference.social-activity 0.5
+                                        :citizen/preference.physical-activity 0.1
+                                        :citizen/preference.intellectual-activity 0.4}
+           :offerable/capacity 10
+           :offerable/time-shifts #{:time-shift/morning
+                                    :time-shift/afternoon
+                                    :time-shift/evening}
+           :offerable/skill-productivity-weights {:citizen/skill.intellect 0.4
+                                                  :citizen/skill.fitness 0.1
+                                                  :citizen/skill.social 0.5}
+           :offerable/var [{:var/id :var/job-rate
+                            :var/label "Job Rate"
+                            :var/unit [:/ :resource/money :resource/time]}]
+           :offerable/effects
+           [[:effect.direction/from-citizen :resource/time 1]
+            [:effect.direction/to-citizen :resource/money :var/job-rate]
+            [:effect.direction/to-citizen :citizen/physical-stress 0.02]
+            [:effect.direction/to-citizen :citizen/mental-stress 0.02]
+            [:effect.direction/to-self :resource/labour 1]
+            [:effect.direction/from-actor :resource/money :var/job-rate]]}
+
+          {:offerable/id :offer/super-market.offer
+           :offerable/label "Selling Food"
+           :offerable/icon "🍎"
+           :offerable/activity-weights {:citizen/preference.spiritual-activity 0.0
+                                        :citizen/preference.social-activity 0.0
+                                        :citizen/preference.physical-activity 0.0
+                                        :citizen/preference.intellectual-activity 0.0}
+           :offerable/capacity 200
+           :offerable/time-shifts #{:time-shift/morning
+                                    :time-shift/afternoon
+                                    :time-shift/evening}
+           :offerable/var [{:var/id :var/food-price
+                            :var/label "Food Price"
+                            :var/unit [:/ :resource/money :resource/food]}]
+           :offerable/effects
+           [[:effect.direction/from-citizen :resource/money :var/food-price]
+            [:effect.direction/to-citizen :resource/food 1]
+            [:effect.direction/from-self :resource/labour 0.05]
+            [:effect.direction/from-actor :resource/food 1]
+            [:effect.direction/to-actor :resource/money :var/food-price]]}]}
+
         {:blueprint/id :improvement.type/big-farm
          :blueprint/label "Big Farm"
          :blueprint/icon "🚜"
