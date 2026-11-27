@@ -207,10 +207,26 @@
           [ui/value-with-icon
            (time/format-date (:island/epoch island))
            [ui/shift-indicator #{(time/epoch->shift (:island/epoch island))}]]]
-         [:div.joy {:tw "bg-white px-1"}
-          [ui/resource-amount (:island/joy island) 0 :resource/joy]]
-         [:div.population {:tw "bg-white px-1"}
-          [ui/resource-amount (:sim.out/population (:island/public-stats island)) 0 :resource/citizen]]
+         (let [tag-count (fn [tag]
+                           (->> (:island/citizens island)
+                                (filter (fn [citizen]
+                                          (some #{tag} (:citizen/tags citizen))))
+                                count))
+               hungry-count (tag-count :citizen.tag/hungry)
+               unhoused-count (tag-count :citizen.tag/unhoused)]
+           [:div.citizen-status {:tw "flex gap-1"}
+            [:div.population {:tw "bg-white px-1"}
+             [ui/resource-amount (:sim.out/population (:island/public-stats island)) 0 :resource/citizen]]
+            [:div.joy {:tw "bg-white px-1"}
+             [ui/resource-amount (:island/joy island) 0 :resource/joy]]
+            (when (pos? hungry-count)
+              [:div.hungry {:tw "bg-white px-1"
+                            :title (str hungry-count " hungry")}
+               "🍽️"])
+            (when (pos? unhoused-count)
+              [:div.unhoused {:tw "bg-white px-1"
+                              :title (str unhoused-count " unhoused")}
+               "⛺"])])
          (if @state/actor
            [:div {:tw "flex gap-1"}
             (doall
