@@ -69,8 +69,8 @@
 
 (defn shift-assignments
   "[citizen-id offer-id] per citizen with a time offer this shift"
-  [db]
-  (let [world (view/world db allocation-world-keys)
+  [island-db]
+  (let [world (view/world island-db allocation-world-keys)
         {:keys [night? time-offers budgets prices]} (allocation-inputs world)]
     (->> (allocate/allocate-shift
            {:allocate.in/citizens (vals (:world/citizens-with-traits world))
@@ -104,8 +104,8 @@
 
 ;; before stock-effects, so budgets and stocks are the allocation's inputs
 (defn labour-market-stats
-  [db]
-  (let [world (view/world db allocation-world-keys)
+  [island-db]
+  (let [world (view/world island-db allocation-world-keys)
         {:keys [time-offers budgets prices]} (allocation-inputs world)
         citizens (:world/citizens-with-traits world)
         offers-by-id (->> time-offers
@@ -141,12 +141,12 @@
   :then
   [:db/add ?market :market/stats ?stats])
 
-(defn assigned-count [db offer-eid]
+(defn assigned-count [island-db offer-eid]
   (count (d/q '[:find ?citizen
                 :in $ ?offer
                 :where
                 [?citizen :citizen/offer ?offer]]
-              db
+              island-db
               offer-eid)))
 
 (defn assigned-utilization [offer-type assigned]
@@ -165,9 +165,9 @@
   :then
   [:db/add ?offer :offer/utilization (assigned-utilization ?offer-type ?assigned)])
 
-(defn housed? [db citizen-eid]
+(defn housed? [island-db citizen-eid]
   (boolean
-    (some-> (:citizen/offer (d/entity db citizen-eid))
+    (some-> (:citizen/offer (d/entity island-db citizen-eid))
             blueprints/shelter-offer?)))
 
 ;; shelter is allocated at night; day shifts keep last night's tags

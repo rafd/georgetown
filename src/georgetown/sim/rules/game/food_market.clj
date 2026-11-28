@@ -95,21 +95,21 @@
 
 (defn food-market-facts
   "[eid attribute value] per decision of one market run: citizen food orders, offer fills and the market stats"
-  [db market-eid]
+  [island-db market-eid]
   (let [{:food-market/keys [allocation tenders stats]}
-        (run-food-market (view/world db #{:world/citizens
+        (run-food-market (view/world island-db #{:world/citizens
                                           :world/actors
                                           :world/improvements
                                           :world/offers}))]
     (concat
       [[market-eid :market/stats stats]]
       (map (fn [[citizen-id units]]
-             [(d/entid db [:citizen/id citizen-id]) :citizen/food-order (double units)])
+             [(d/entid island-db [:citizen/id citizen-id]) :citizen/food-order (double units)])
            allocation)
       (keep (fn [tender]
               (let [fill-amount (or (:tender/fill-amount tender) 0)]
                 (when (pos? fill-amount)
-                  [(d/entid db [:offer/id (:tender/offer-id tender)]) :offer/fill (double fill-amount)])))
+                  [(d/entid island-db [:offer/id (:tender/offer-id tender)]) :offer/fill (double fill-amount)])))
             tenders))))
 
 (defn fact-tx

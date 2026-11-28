@@ -62,9 +62,9 @@
 ;; each bot invests at most once a run, so only the lots taken by earlier bots need tracking
 (defn house-investments
   "[actor-id lot-id] per bot oligarch that builds a house"
-  [db]
+  [island-db]
   (let [{:world/keys [shelter-market-stats free-lots] :as world}
-        (view/world db #{:world/shelter-market-stats :world/free-lots :world/actors})
+        (view/world island-db #{:world/shelter-market-stats :world/free-lots :world/actors})
         clearing-price (:clearing-price shelter-market-stats)]
     (when (and clearing-price
                (pos? (or (:unserved-count shelter-market-stats) 0)))
@@ -83,8 +83,8 @@
                     :investments []})
            :investments))))
 
-(defn loan-count [db actor-eid]
-  (count (:actor/loans (d/entity db actor-eid))))
+(defn loan-count [island-db actor-eid]
+  (count (:actor/loans (d/entity island-db actor-eid))))
 
 (defn house-investment-txs
   "Borrows when short of money, then claims the lot and builds the house"

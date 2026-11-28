@@ -23,8 +23,8 @@
                  :tender/demand [:resource/money (* capacity rent)]})))))
 
 (defn shelter-market-stats
-  [db]
-  (let [world (view/world db #{:world/citizens :world/offers})
+  [island-db]
+  (let [world (view/world island-db #{:world/citizens :world/offers})
         citizens (vals (:world/citizens world))
         {:keys [clearing-price buyers available-supply]}
         (m/clear-market :resource/shelter citizens (housing-tenders world) (constantly 1))]

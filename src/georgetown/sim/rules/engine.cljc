@@ -188,7 +188,7 @@
 
 ;; a d/filter view is much slower to query, so rules run on a copy of the island's datoms;
 ;; eids are kept, and max-eid continues from the full db, so the datoms replay onto it
-(defn island-db
+(defn ->island-db
   [db island-eid]
   (-> (d/init-db (->> (island-eids db island-eid)
                       (mapcat (fn [eid]
@@ -206,10 +206,10 @@
        vec))
 
 (defn rule-matches
-  [db {:rule/keys [what vars]}]
+  [island-db {:rule/keys [what vars]}]
   (->> (d/q {:find vars
              :where what}
-            db)
+            island-db)
        (map (fn [tuple]
               (zipmap vars tuple)))))
 
@@ -221,13 +221,13 @@
   "Returns the island db after all rules, its datoms (to replay on the full db), and a step per rule."
   [rules db island-eid]
   (->> (normalize-rules rules)
-       (reduce (fn [{:engine/keys [db] :as memo} {rule-id :rule/id :as rule}]
+       (reduce (fn [{island-db :engine/db :as memo} {rule-id :rule/id :as rule}]
                  (let [{:keys [matches report]}
                        (t/trace! {:id :tick/rule
                                   :data {:rule/id rule-id}}
-                         (let [matches (rule-matches db rule)]
+                         (let [matches (rule-matches island-db rule)]
                            {:matches matches
-                            :report (d/with db (rule-tx-data rule matches))}))]
+                            :report (d/with island-db (rule-tx-data rule matches))}))]
                    (-> memo
                        (assoc :engine/db (:db-after report))
                        (update :engine/datoms into (:tx-data report))
@@ -236,7 +236,7 @@
                                                    :engine/touched-attrs (->> (:tx-data report)
                                                                               (map :a)
                                                                               set)}))))
-               {:engine/db (island-db db island-eid)
+               {:engine/db (->island-db db island-eid)
                 :engine/datoms []
                 :engine/steps []})))
 

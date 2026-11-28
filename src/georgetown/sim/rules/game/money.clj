@@ -20,7 +20,7 @@
   [oligarch-rate]
   (- 2 oligarch-rate))
 
-(defn actor-type-money-total [db actor-type]
+(defn actor-type-money-total [island-db actor-type]
   (or (d/q '[:find (sum ?amount) .
              :with ?stock
              :in $ ?actor-type
@@ -29,25 +29,25 @@
              [?actor :actor/stocks ?stock]
              [?stock :stock/resource :resource/money]
              [?stock :stock/amount ?amount]]
-           db
+           island-db
            actor-type)
       0.0))
 
-(defn citizen-money-total [db]
+(defn citizen-money-total [island-db]
   (or (d/q '[:find (sum ?amount) .
              :with ?stock
              :where
              [_ :citizen/stocks ?stock]
              [?stock :stock/resource :resource/money]
              [?stock :stock/amount ?amount]]
-           db)
+           island-db)
       0.0))
 
 (defn cash-ratio
   "Oligarchs' share of oligarch + citizen money"
-  [db]
-  (let [oligarch-money (actor-type-money-total db :actor.type/oligarch)
-        private-money (+ oligarch-money (citizen-money-total db))]
+  [island-db]
+  (let [oligarch-money (actor-type-money-total island-db :actor.type/oligarch)
+        private-money (+ oligarch-money (citizen-money-total island-db))]
     (if (pos? private-money)
       (/ oligarch-money private-money)
       0)))

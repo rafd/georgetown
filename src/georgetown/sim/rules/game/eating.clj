@@ -25,14 +25,14 @@
   :then
   [:db/add ?citizen :citizen/tags :citizen.tag/hungry])
 
-(defn food-eater-count [db]
+(defn food-eater-count [island-db]
   (or (d/q '[:find (count ?citizen) .
              :where
              [?citizen :citizen/stocks ?stock]
              [?stock :stock/resource :resource/food]
              [?stock :stock/amount ?amount]
              [(<= 1 ?amount)]]
-           db)
+           island-db)
       0))
 
 ;; before eat-food, which eats one food per citizen with at least one

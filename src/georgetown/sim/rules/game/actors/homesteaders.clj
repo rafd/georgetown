@@ -29,9 +29,9 @@
 (def homestead-lot-choice-temperature 0.15)
 
 (defn homestead-lot-ids
-  [db]
+  [island-db]
   (let [{:world/keys [citizens free-lots] :as world}
-        (view/world db #{:world/citizens :world/offers :world/utilizations :world/free-lots :world/actors})
+        (view/world island-db #{:world/citizens :world/offers :world/utilizations :world/free-lots :world/actors})
         capacity (:offerable/capacity (blueprints/offerables :offer/homestead.shelter))
         homestead-count (if (seq (view/actor-ids-of-type world :actor.type/homesteader))
                           (-> (- (count (allocation/unhoused-tagged-citizen-ids citizens))
@@ -43,7 +43,7 @@
                           0)]
     (if (zero? homestead-count)
       []
-      (let [sites (island/sites db)]
+      (let [sites (island/sites island-db)]
         (math/softmax-sample
           {:softmax/scores (->> free-lots
                                 (filter (fn [[_lot-id lot]]

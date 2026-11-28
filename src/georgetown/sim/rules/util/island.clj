@@ -6,41 +6,41 @@
 
 ;; queries on a rule's island db
 
-(defn island-eid [db]
+(defn island-eid [island-db]
   (d/q '[:find ?island .
          :where
          [?island :island/id _]]
-       db))
+       island-db))
 
-(defn epoch [db]
+(defn epoch [island-db]
   (d/q '[:find ?epoch .
          :where
          [_ :island/epoch ?epoch]]
-       db))
+       island-db))
 
-(defn latitude [db]
+(defn latitude [island-db]
   (d/q '[:find ?latitude .
          :where
          [_ :island/latitude ?latitude]]
-       db))
+       island-db))
 
-(defn shift [db]
-  (time/epoch->shift (epoch db)))
+(defn shift [island-db]
+  (time/epoch->shift (epoch island-db)))
 
-(defn market-stats [db resource]
+(defn market-stats [island-db resource]
   (d/q '[:find ?stats .
          :in $ ?resource
          :where
          [?market :market/resource ?resource]
          [?market :market/stats ?stats]]
-       db
+       island-db
        resource))
 
 (defn sites
   "lot id -> site"
-  [db]
+  [island-db]
   (environment/island-sites
-    {:island/latitude (latitude db)}
+    {:island/latitude (latitude island-db)}
     (->> (d/q '[:find ?lot-id ?x ?y ?elevation ?moisture
                 :where
                 [?lot :lot/id ?lot-id]
@@ -48,7 +48,7 @@
                 [?lot :lot/y ?y]
                 [?lot :lot/elevation ?elevation]
                 [?lot :lot/moisture ?moisture]]
-              db)
+              island-db)
          (map (fn [[lot-id x y elevation moisture]]
                 {:lot/id lot-id
                  :lot/x x

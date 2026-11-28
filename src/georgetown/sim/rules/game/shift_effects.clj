@@ -14,11 +14,12 @@
 
 ;; each citizen's :citizen/offer is the time offer that shift-allocation assigned for this shift
 
-(defn active-offer? [db offer-eid]
-  (blueprints/offer-active? (d/entity db offer-eid)))
+(defn active-offer? [island-db offer-eid]
+  (blueprints/offer-active? (d/entity island-db offer-eid)))
 
-(defn lot-site [db lot-eid]
-  (let [lot (d/entity db lot-eid)
+;; neighbour query by x/y is not scoped to an island: rules run on engine/->island-db (one island)
+(defn lot-site [island-db lot-eid]
+  (let [lot (d/entity island-db lot-eid)
         neighbour-lots (->> environment/neighbour-offsets
                             (keep (fn [[delta-x delta-y]]
                                     (some->> (d/q '[:find ?neighbour .
@@ -26,11 +27,11 @@
                                                     :where
                                                     [?neighbour :lot/x ?x]
                                                     [?neighbour :lot/y ?y]]
-                                                  db
+                                                  island-db
                                                   (+ (:lot/x lot) delta-x)
                                                   (+ (:lot/y lot) delta-y))
-                                             (d/entity db)))))]
-    (environment/site {:site/latitude (island/latitude db)
+                                             (d/entity island-db)))))]
+    (environment/site {:site/latitude (island/latitude island-db)
                        :site/lot lot
                        :site/neighbour-lots neighbour-lots})))
 
@@ -68,18 +69,18 @@
 
 (defn stock-changes
   "[holder stocks-attr resource amount offer-type] per changed stock"
-  [db citizen-eid actor-eid lot-eid improvement-eid offer-eid]
-  (let [offer (d/entity db offer-eid)
+  [island-db citizen-eid actor-eid lot-eid improvement-eid offer-eid]
+  (let [offer (d/entity island-db offer-eid)
         offerable (blueprints/offerables (:offer/type offer))
         productivity-factor (production/output-factor
                               (cond->
                                 {:production/offerable offerable
                                  :production/skill (production/skill-productivity
-                                                     (d/entity db citizen-eid)
+                                                     (d/entity island-db citizen-eid)
                                                      (:offerable/skill-productivity-weights offerable))}
                                 (:offerable/environment offerable)
-                                (assoc :production/site (lot-site db lot-eid)
-                                       :production/day (time/epoch->day-of-year (island/epoch db)))))
+                                (assoc :production/site (lot-site island-db lot-eid)
+                                       :production/day (time/epoch->day-of-year (island/epoch island-db)))))
         holders {:citizen [citizen-eid :citizen/stocks]
                  :actor [actor-eid :actor/stocks]
                  :improvement [improvement-eid :improvement/stocks]}]
@@ -108,14 +109,14 @@
 
 (defn decaying-stocks
   "[improvement resource delta] per improvement stock whose blueprint sets a decay"
-  [db]
+  [island-db]
   (->> (d/q '[:find ?improvement ?improvement-type ?resource ?amount
               :where
               [?improvement :improvement/type ?improvement-type]
               [?improvement :improvement/stocks ?stock]
               [?stock :stock/resource ?resource]
               [?stock :stock/amount ?amount]]
-            db)
+            island-db)
        (keep (fn [[improvement improvement-type resource amount]]
                (when-let [decay (blueprints/stock-decay improvement-type resource)]
                  (when (pos? amount)
@@ -141,7 +142,7 @@
 
 (defn food-production
   "net food that assigned offers add to all stocks; transfers between holders cancel out"
-  [db]
+  [island-db]
   (->> (d/q '[:find ?citizen ?actor ?lot ?improvement ?offer
               :where
               [?citizen :citizen/offer ?offer]
@@ -149,11 +150,11 @@
               [?lot :lot/improvement ?improvement]
               [?lot :lot/deed ?deed]
               [?actor :actor/deeds ?deed]]
-            db)
+            island-db)
        (filter (fn [[_citizen _actor _lot _improvement offer]]
-                 (active-offer? db offer)))
+                 (active-offer? island-db offer)))
        (mapcat (fn [[citizen actor lot improvement offer]]
-                 (stock-changes db citizen actor lot improvement offer)))
+                 (stock-changes island-db citizen actor lot improvement offer)))
        (keep (fn [[_holder _stocks-attr resource amount]]
                (when (= :resource/food resource)
                  amount)))
@@ -185,9 +186,9 @@
 
 (defn attribute-changes
   "[attribute value] per changed citizen attribute: skills grow with practice, travel adds physical stress, then the offer's stress and skill effects apply"
-  [db citizen-eid offer-eid]
-  (let [citizen (d/entity db citizen-eid)
-        offer (d/entity db offer-eid)
+  [island-db citizen-eid offer-eid]
+  (let [citizen (d/entity island-db citizen-eid)
+        offer (d/entity island-db offer-eid)
         travel-stress (citizen/travel-stress (:citizen/lot citizen) (offer-lot offer))
         offerable (blueprints/offerables (:offer/type offer))
         grown-skills (->> (:offerable/skill-productivity-weights offerable)
@@ -226,13 +227,13 @@
   (attribute-tx ?citizen ?attribute ?value))
 
 (defn shelter-rental-results
-  [db]
+  [island-db]
   (let [rents (->> (d/q '[:find ?citizen ?offer
                           :where
                           [?citizen :citizen/offer ?offer]]
-                        db)
+                        island-db)
                    (map (fn [[_citizen-eid offer-eid]]
-                          (d/entity db offer-eid)))
+                          (d/entity island-db offer-eid)))
                    (filter (fn [offer]
                              (and (blueprints/offer-active? offer)
                                   (blueprints/shelter-offer? offer))))
@@ -247,7 +248,7 @@
      :unserved-count (or (d/q '[:find (count ?citizen) .
                                :where
                                [?citizen :citizen/tags :citizen.tag/unhoused]]
-                             db)
+                             island-db)
                          0)}))
 
 (tr/defrule shelter-results

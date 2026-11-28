@@ -55,17 +55,17 @@
 
 (defn actor-food-holdings
   "{:actor :improvement :role :amount :space} per improvement with a food stock role"
-  [db]
+  [island-db]
   (->> (d/q '[:find ?actor ?improvement ?improvement-type
               :where
               [?actor :actor/deeds ?deed]
               [?lot :lot/deed ?deed]
               [?lot :lot/improvement ?improvement]
               [?improvement :improvement/type ?improvement-type]]
-            db)
+            island-db)
        (keep (fn [[actor improvement improvement-type]]
                (when-let [role (blueprints/stock-role improvement-type :resource/food)]
-                 (let [amount (or (:stock/amount (stocks/holder-stock db improvement :improvement/stocks :resource/food))
+                 (let [amount (or (:stock/amount (stocks/holder-stock island-db improvement :improvement/stocks :resource/food))
                                   0.0)]
                    {:actor actor
                     :improvement improvement
@@ -75,8 +75,8 @@
 
 (defn food-moves
   "[improvement delta] that move each actor's food from its from-role improvements to its to-role improvements"
-  [db from-role to-role]
-  (->> (actor-food-holdings db)
+  [island-db from-role to-role]
+  (->> (actor-food-holdings island-db)
        (group-by :actor)
        vals
        (mapcat (fn [holdings]

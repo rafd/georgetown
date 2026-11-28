@@ -34,12 +34,12 @@
        sort
        vec))
 
-(defn citizens [db pattern]
+(defn citizens [island-db pattern]
   (->> (d/q '[:find [(pull ?citizen pattern) ...]
               :in $ pattern
               :where
               [?citizen :citizen/id _]]
-            db
+            island-db
             pattern)
        (map (fn [citizen]
               [(:citizen/id citizen)
@@ -48,7 +48,7 @@
                    (update :citizen/tags set))]))
        (into {})))
 
-(defn actors [db]
+(defn actors [island-db]
   (->> (d/q '[:find [(pull ?actor [:actor/id
                                     :actor/type
                                     :actor/bot?
@@ -57,7 +57,7 @@
                                     {:actor/stocks [:stock/id :stock/resource :stock/amount]}]) ...]
               :where
               [?actor :actor/id _]]
-            db)
+            island-db)
        (map (fn [actor]
               [(:actor/id actor)
                {:actor/type (:actor/type actor)
@@ -67,7 +67,7 @@
                 :actor/stocks (stocks-by-resource (:actor/stocks actor))}]))
        (into {})))
 
-(defn improvements [db]
+(defn improvements [island-db]
   (->> (d/q '[:find (pull ?improvement [:improvement/id
                                          :improvement/type
                                          {:improvement/offers [:offer/id
@@ -84,7 +84,7 @@
               [?lot :lot/deed ?deed]
               [?actor :actor/deeds ?deed]
               [?actor :actor/id ?actor-id]]
-            db)
+            island-db)
        (map (fn [[improvement actor-id x y]]
               [(:improvement/id improvement)
                {:improvement/type (:improvement/type improvement)
@@ -107,15 +107,15 @@
                                :offer/lot (:improvement/lot improvement)
                                :offer/category (blueprints/offer-category offer)))))))))
 
-(defn utilizations [db]
+(defn utilizations [island-db]
   (->> (d/q '[:find ?offer-id ?utilization
               :where
               [?offer :offer/utilization ?utilization]
               [?offer :offer/id ?offer-id]]
-            db)
+            island-db)
        (into {})))
 
-(defn free-lots [db]
+(defn free-lots [island-db]
   (->> (d/q '[:find ?lot-id ?x ?y ?elevation
               :where
               [?lot :lot/id ?lot-id]
@@ -124,7 +124,7 @@
               [?lot :lot/elevation ?elevation]
               [(missing? $ ?lot :lot/deed)]
               [(missing? $ ?lot :lot/improvement)]]
-            db)
+            island-db)
        (map (fn [[lot-id x y elevation]]
               [lot-id {:lot/x x
                        :lot/y y
@@ -132,21 +132,21 @@
        (into {})))
 
 (defn world-value
-  [db world-key improvements]
+  [island-db world-key improvements]
   (case world-key
-    :world/epoch (island/epoch db)
-    :world/shift (island/shift db)
-    :world/citizens (citizens db citizen-pattern)
-    :world/citizens-with-traits (citizens db (concat citizen-pattern
+    :world/epoch (island/epoch island-db)
+    :world/shift (island/shift island-db)
+    :world/citizens (citizens island-db citizen-pattern)
+    :world/citizens-with-traits (citizens island-db (concat citizen-pattern
                                                      citizen-stress-attributes
                                                      citizen-trait-attributes))
-    :world/actors (actors db)
+    :world/actors (actors island-db)
     :world/improvements @improvements
     :world/offers (active-offers @improvements)
-    :world/utilizations (utilizations db)
-    :world/free-lots (free-lots db)
-    :world/food-market-stats (island/market-stats db :resource/food)
-    :world/shelter-market-stats (island/market-stats db :resource/shelter)))
+    :world/utilizations (utilizations island-db)
+    :world/free-lots (free-lots island-db)
+    :world/food-market-stats (island/market-stats island-db :resource/food)
+    :world/shelter-market-stats (island/market-stats island-db :resource/shelter)))
 
 (defn strict-lookup
   [snapshot]
@@ -161,11 +161,11 @@
                          :requested-keys (set (keys snapshot))}))))))
 
 (defn world
-  [db world-keys]
-  (let [improvements (delay (improvements db))]
+  [island-db world-keys]
+  (let [improvements (delay (improvements island-db))]
     (->> world-keys
          (map (fn [world-key]
-                [world-key (world-value db world-key improvements)]))
+                [world-key (world-value island-db world-key improvements)]))
          (into {})
          strict-lookup)))
 

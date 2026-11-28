@@ -31,30 +31,30 @@
                  (contains? (:citizen/tags citizen) tag)))
        count))
 
-(defn event-count [db epoch event-type]
+(defn event-count [island-db epoch event-type]
   (or (d/q '[:find (count ?event) .
              :in $ ?epoch ?event-type
              :where
              [?event :event/epoch ?epoch]
              [?event :event/type ?event-type]]
-           db
+           island-db
            epoch
            event-type)
       0))
 
-(defn improvement-food-total [db]
+(defn improvement-food-total [island-db]
   (or (d/q '[:find (sum ?amount) .
              :with ?stock
              :where
              [_ :improvement/stocks ?stock]
              [?stock :stock/resource :resource/food]
              [?stock :stock/amount ?amount]]
-           db)
+           island-db)
       0.0))
 
 (defn actor-type-improvement-food-total
   "Food held by the improvements of actors of this type"
-  [db actor-type]
+  [island-db actor-type]
   (or (d/q '[:find (sum ?amount) .
              :with ?stock
              :in $ ?actor-type
@@ -66,12 +66,12 @@
              [?improvement :improvement/stocks ?stock]
              [?stock :stock/resource :resource/food]
              [?stock :stock/amount ?amount]]
-           db
+           island-db
            actor-type)
       0.0))
 
 (defn holder-stock-rows
-  [db stocks-attr]
+  [island-db stocks-attr]
   (d/q '[:find ?holder ?resource ?amount
          :with ?stock
          :in $ ?stocks-attr
@@ -79,30 +79,30 @@
          [?holder ?stocks-attr ?stock]
          [?stock :stock/resource ?resource]
          [?stock :stock/amount ?amount]]
-       db
+       island-db
        stocks-attr))
 
 (defn debt-rows
-  [db]
+  [island-db]
   (d/q '[:find ?actor ?amount
          :with ?loan
          :where
          [?actor :actor/loans ?loan]
          [?loan :loan/amount ?amount]]
-       db))
+       island-db))
 
 (defn sector-stocks
   "{resource {sector amount}}, the stocks that :island/flows changes"
-  [db]
+  [island-db]
   (->> (concat
          (->> [:citizen/stocks :actor/stocks :improvement/stocks]
               (mapcat (fn [stocks-attr]
-                        (->> (holder-stock-rows db stocks-attr)
+                        (->> (holder-stock-rows island-db stocks-attr)
                              (map (fn [[holder resource amount]]
-                                    (stocks/flow resource :stock (stocks/sector (d/entity db holder) stocks-attr) amount)))))))
-         (->> (debt-rows db)
+                                    (stocks/flow resource :stock (stocks/sector (d/entity island-db holder) stocks-attr) amount)))))))
+         (->> (debt-rows island-db)
               (map (fn [[actor amount]]
-                     (stocks/flow :resource/debt :stock (stocks/sector (d/entity db actor) :actor/stocks) amount)))))
+                     (stocks/flow :resource/debt :stock (stocks/sector (d/entity island-db actor) :actor/stocks) amount)))))
        (apply stocks/merge-flows {})
        (x/transform [x/MAP-VALS] :stock)))
 
@@ -134,21 +134,21 @@
                                   (into {}))}))
 
 (defn money-stats
-  [db]
-  (let [state-balance (money/actor-type-money-total db :actor.type/state)
-        oligarch-balance (money/actor-type-money-total db :actor.type/oligarch)
-        citizen-savings (money/citizen-money-total db)]
+  [island-db]
+  (let [state-balance (money/actor-type-money-total island-db :actor.type/state)
+        oligarch-balance (money/actor-type-money-total island-db :actor.type/oligarch)
+        citizen-savings (money/citizen-money-total island-db)]
     {:sim.out/total-citizen-savings citizen-savings
      :sim.out/net-money-balance (+ state-balance oligarch-balance citizen-savings)
      :sim.out/oligarch-money-balance oligarch-balance
      :sim.out/government-money-balance state-balance
-     :sim.out/cash-ratio-after (money/cash-ratio db)
-     :sim.out/stabilization-rate (:island/stabilization-rate (d/entity db (island/island-eid db)))}))
+     :sim.out/cash-ratio-after (money/cash-ratio island-db)
+     :sim.out/stabilization-rate (:island/stabilization-rate (d/entity island-db (island/island-eid island-db)))}))
 
 (defn labour-stats
-  [db]
+  [island-db]
   (let [{:keys [employed-count idle-count job-seeker-count job-seekers-employed-count job-openings]}
-        (island/market-stats db :resource/labour)]
+        (island/market-stats island-db :resource/labour)]
     {:sim.out/employed-count employed-count
      :sim.out/idle-count idle-count
      :sim.out/job-seeker-count job-seeker-count
@@ -156,28 +156,28 @@
      :sim.out/job-openings job-openings}))
 
 (defn island-public-stats
-  [db]
-  (let [epoch (island/epoch db)
-        citizen-out (citizen-stats (view/citizens db (concat view/citizen-pattern view/citizen-stress-attributes)))]
+  [island-db]
+  (let [epoch (island/epoch island-db)
+        citizen-out (citizen-stats (view/citizens island-db (concat view/citizen-pattern view/citizen-stress-attributes)))]
     (->> (merge
            {:sim.out/epoch epoch
-            :sim.out/shift (island/shift db)
+            :sim.out/shift (island/shift island-db)
             ;; this tick's events carry the next epoch
-            :sim.out/deaths (event-count db (inc epoch) :event.type/citizen-died)
-            :sim.out/emigrations (event-count db (inc epoch) :event.type/citizen-emigrated)
+            :sim.out/deaths (event-count island-db (inc epoch) :event.type/citizen-died)
+            :sim.out/emigrations (event-count island-db (inc epoch) :event.type/citizen-emigrated)
             ;; births and immigration run after the report, so these are last tick's
-            :sim.out/births (event-count db epoch :event.type/citizen-born)
-            :sim.out/immigrations (event-count db epoch :event.type/citizen-immigrated)
-            :sim.out/stocks (sector-stocks db)
-            :sim.out/flows (or (:island/flows (d/entity db (island/island-eid db))) {})
-            :sim.out/resources {:resource/food (island/market-stats db :resource/food)
-                                :resource/shelter (island/market-stats db :resource/shelter)}}
-           {:sim.out/total-food (+ (improvement-food-total db)
+            :sim.out/births (event-count island-db epoch :event.type/citizen-born)
+            :sim.out/immigrations (event-count island-db epoch :event.type/citizen-immigrated)
+            :sim.out/stocks (sector-stocks island-db)
+            :sim.out/flows (or (:island/flows (d/entity island-db (island/island-eid island-db))) {})
+            :sim.out/resources {:resource/food (island/market-stats island-db :resource/food)
+                                :resource/shelter (island/market-stats island-db :resource/shelter)}}
+           {:sim.out/total-food (+ (improvement-food-total island-db)
                                    (:sim.out/total-citizen-food citizen-out))
-            :sim.out/oligarch-food (actor-type-improvement-food-total db :actor.type/oligarch)}
+            :sim.out/oligarch-food (actor-type-improvement-food-total island-db :actor.type/oligarch)}
            citizen-out
-           (money-stats db)
-           (labour-stats db))
+           (money-stats island-db)
+           (labour-stats island-db))
          ;; transit is struggling with bignums(?)
          ;; for now, just cast all to double
          (x/transform (x/walker number?) double))))
