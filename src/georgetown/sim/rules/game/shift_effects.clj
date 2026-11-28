@@ -4,7 +4,6 @@
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.citizen :as citizen]
     [georgetown.sim.constants :as constants]
-    [georgetown.sim.environment :as environment]
     [georgetown.sim.production :as production]
     [georgetown.sim.rules.engine :as tr]
     [georgetown.sim.rules.util.island :as island]
@@ -16,24 +15,6 @@
 
 (defn active-offer? [island-db offer-eid]
   (blueprints/offer-active? (d/entity island-db offer-eid)))
-
-;; neighbour query by x/y is not scoped to an island: rules run on engine/->island-db (one island)
-(defn lot-site [island-db lot-eid]
-  (let [lot (d/entity island-db lot-eid)
-        neighbour-lots (->> environment/neighbour-offsets
-                            (keep (fn [[delta-x delta-y]]
-                                    (some->> (d/q '[:find ?neighbour .
-                                                    :in $ ?x ?y
-                                                    :where
-                                                    [?neighbour :lot/x ?x]
-                                                    [?neighbour :lot/y ?y]]
-                                                  island-db
-                                                  (+ (:lot/x lot) delta-x)
-                                                  (+ (:lot/y lot) delta-y))
-                                             (d/entity island-db)))))]
-    (environment/site {:site/latitude (island/latitude island-db)
-                       :site/lot lot
-                       :site/neighbour-lots neighbour-lots})))
 
 (defn stock-change
   "[holder-kind resource signed-amount], or nil for effects that change no stock (time, shelter, citizen attributes)"
@@ -69,7 +50,7 @@
 
 (defn stock-changes
   "[holder stocks-attr resource amount offer-type] per changed stock"
-  [island-db citizen-eid actor-eid lot-eid improvement-eid offer-eid]
+  [island-db sites citizen-eid actor-eid lot-eid improvement-eid offer-eid]
   (let [offer (d/entity island-db offer-eid)
         offerable (blueprints/offerables (:offer/type offer))
         productivity-factor (production/output-factor
@@ -79,7 +60,7 @@
                                                      (d/entity island-db citizen-eid)
                                                      (:offerable/skill-productivity-weights offerable))}
                                 (:offerable/environment offerable)
-                                (assoc :production/site (lot-site island-db lot-eid)
+                                (assoc :production/site (sites (:lot/id (d/entity island-db lot-eid)))
                                        :production/day (time/epoch->day-of-year (island/epoch island-db)))))
         holders {:citizen [citizen-eid :citizen/stocks]
                  :actor [actor-eid :actor/stocks]
@@ -97,13 +78,14 @@
 (tr/defrule stock-effects
   "Assigned offers move money and goods between the citizen, the offer's owner and its improvement"
   :what
+  [(island/sites $) ?sites]
   [?citizen :citizen/offer ?offer]
   [(active-offer? $ ?offer)]
   [?improvement :improvement/offers ?offer]
   [?lot :lot/improvement ?improvement]
   [?lot :lot/deed ?deed]
   [?actor :actor/deeds ?deed]
-  [(stock-changes $ ?citizen ?actor ?lot ?improvement ?offer) [[?holder ?stocks-attr ?resource ?amount ?offer-type] ...]]
+  [(stock-changes $ ?sites ?citizen ?actor ?lot ?improvement ?offer) [[?holder ?stocks-attr ?resource ?amount ?offer-type] ...]]
   :then
   (stocks/add ?holder ?stocks-attr ?resource ?amount ?offer-type))
 
@@ -143,22 +125,23 @@
 (defn food-production
   "net food that assigned offers add to all stocks; transfers between holders cancel out"
   [island-db]
-  (->> (d/q '[:find ?citizen ?actor ?lot ?improvement ?offer
-              :where
-              [?citizen :citizen/offer ?offer]
-              [?improvement :improvement/offers ?offer]
-              [?lot :lot/improvement ?improvement]
-              [?lot :lot/deed ?deed]
-              [?actor :actor/deeds ?deed]]
-            island-db)
-       (filter (fn [[_citizen _actor _lot _improvement offer]]
-                 (active-offer? island-db offer)))
-       (mapcat (fn [[citizen actor lot improvement offer]]
-                 (stock-changes island-db citizen actor lot improvement offer)))
-       (keep (fn [[_holder _stocks-attr resource amount]]
-               (when (= :resource/food resource)
-                 amount)))
-       (reduce + 0.0)))
+  (let [sites (island/sites island-db)]
+    (->> (d/q '[:find ?citizen ?actor ?lot ?improvement ?offer
+                :where
+                [?citizen :citizen/offer ?offer]
+                [?improvement :improvement/offers ?offer]
+                [?lot :lot/improvement ?improvement]
+                [?lot :lot/deed ?deed]
+                [?actor :actor/deeds ?deed]]
+              island-db)
+         (filter (fn [[_citizen _actor _lot _improvement offer]]
+                   (active-offer? island-db offer)))
+         (mapcat (fn [[citizen actor lot improvement offer]]
+                   (stock-changes island-db sites citizen actor lot improvement offer)))
+         (keep (fn [[_holder _stocks-attr resource amount]]
+                 (when (= :resource/food resource)
+                   amount)))
+         (reduce + 0.0))))
 
 ;; between stock-effects and attribute-effects, so productivity uses the same skills as stock-effects
 (tr/defrule food-production-results

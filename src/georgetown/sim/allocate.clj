@@ -52,14 +52,14 @@
   (nil = idle, which at night means going unhoused: :idle-stress).
   Ending the shift unable to afford the next meal counts as expected hunger stress.
   Travelling from the citizen's lot to the offer's lot counts as physical stress."
-  [citizen offer {:keys [idle-stress food-price] :as prices}]
+  [citizen offer {:keys [idle-stress food-price effect-sum] :as context}]
   (let [offerable (blueprints/offerables (:offer/type offer))
         weights (:offerable/skill-productivity-weights offerable)
-        income (blueprints/effect-sum offer :effect.direction/to-citizen :resource/money)
-        money-cost (blueprints/effect-sum offer :effect.direction/from-citizen :resource/money)
+        income (effect-sum offer :effect.direction/to-citizen :resource/money)
+        money-cost (effect-sum offer :effect.direction/from-citizen :resource/money)
         savings-after (max 0.0 (+ (citizen/money citizen) (- income money-cost)))
         food-after (+ (citizen/food citizen)
-                      (blueprints/effect-sum offer :effect.direction/to-citizen :resource/food))
+                      (effect-sum offer :effect.direction/to-citizen :resource/food))
         anticipated-stress (+ (if offer 0.0 (or idle-stress 0.0))
                               (if (and (< food-after 1)
                                        (< savings-after (or food-price 0.0)))
@@ -71,7 +71,7 @@
         ;; food in stock is valued as meals that no longer need to be bought
         days-of-savings (days-of-savings (+ savings-after
                                             (* food-after (or food-price 0.0)))
-                                         prices)
+                                         context)
         ;; log, not saturating: marginal value of a day of savings is 1/(1 + days),
         ;; so a wage matters both when broke and with weeks of savings
         security-term (* (:citizen/preference.security citizen)
@@ -95,7 +95,7 @@
                                        (let [stress (get citizen stress-key)
                                              effect (+ anticipated-stress
                                                        (if offer
-                                                         (blueprints/effect-sum offer :effect.direction/to-citizen stress-key)
+                                                         (effect-sum offer :effect.direction/to-citizen stress-key)
                                                          0.0))
                                              change (-> effect
                                                         (max (- stress))
@@ -190,9 +190,10 @@
   The solver is time-limited; a greedy solution warm-starts it and is the fallback
   when it finds nothing in time."
   [{:allocate.in/keys [citizens offers actor-budgets food-price shelter-price idle-stress]}]
-  (let [prices {:food-price food-price
-                :shelter-price shelter-price
-                :idle-stress (or idle-stress 0.0)}
+  (let [context {:food-price food-price
+                 :shelter-price shelter-price
+                 :idle-stress (or idle-stress 0.0)
+                 :effect-sum (memoize blueprints/effect-sum)}
         idle-allocations (->> citizens
                               (map (fn [citizen]
                                      [(:citizen/id citizen) nil]))
@@ -200,7 +201,7 @@
         idle-sqrt-joy-by-citizen-id (->> citizens
                                          (map (fn [citizen]
                                                 [(:citizen/id citizen)
-                                                 (Math/sqrt (citizen-offer-joy citizen nil prices))]))
+                                                 (Math/sqrt (citizen-offer-joy citizen nil context))]))
                                          (into {}))
         ;; coefficients are net of idling, so leaving a citizen unassigned == idle,
         ;; and pairs with a coefficient <= 0 can never improve the objective;
@@ -215,7 +216,7 @@
                                      (get actor-budgets (:offer/owner-id offer) 0)))
                       :let [coefficient (+ (Math/round
                                              (* 1000.0
-                                                (- (Math/sqrt (citizen-offer-joy citizen offer prices))
+                                                (- (Math/sqrt (citizen-offer-joy citizen offer context))
                                                    (idle-sqrt-joy-by-citizen-id (:citizen/id citizen)))))
                                            (- (rand-int 3) 1))]
                       :when (pos? coefficient)]
