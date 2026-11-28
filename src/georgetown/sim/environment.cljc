@@ -43,8 +43,9 @@
   [from to]
   (if (and from
            to)
-    (+ (Math/abs (- (:lot/x from) (:lot/x to)))
-       (Math/abs (- (:lot/y from) (:lot/y to))))
+    ;; abs, not Math/abs: untyped Math/abs is a reflective call, hot in allocation
+    (+ (abs (- (:lot/x from) (:lot/x to)))
+       (abs (- (:lot/y from) (:lot/y to))))
     0))
 
 (defn slope
@@ -60,6 +61,14 @@
                    (biome/water? (:lot/elevation neighbour)))
                  neighbour-lots)))
 
+(defn shore?
+  "water lot next to land"
+  [lot neighbour-lots]
+  (and (biome/water? (:lot/elevation lot))
+       (boolean (some (fn [neighbour]
+                        (not (biome/water? (:lot/elevation neighbour))))
+                      neighbour-lots))))
+
 ;; site = season-independent properties of a lot
 
 (defn site
@@ -73,7 +82,8 @@
      :site/mean-temperature mean-temperature
      :site/water? (biome/water? elevation)
      :site/slope (slope lot neighbour-lots)
-     :site/coastal? (coastal? neighbour-lots)}))
+     :site/coastal? (coastal? neighbour-lots)
+     :site/shore? (shore? lot neighbour-lots)}))
 
 ;; sites do not change during play (only latitude + lot terrain);
 ;; opportunity to cache
@@ -247,6 +257,25 @@
   [[:factor/wild (wild-yield site)]
    [:factor/season (wild-season-factor site day)]])
 
+;; shore fishing: shellfish and fish; warm water is richer,
+;; but cold seas still feed (water temperature swings less than land)
+
+;; degrees C (of the lot) -> factor
+(def wild-water-warmth-curve
+  [[-5 0.3] [25 1.0]])
+
+(def wild-water-minimum-season-factor 0.6)
+
+(defn wild-water-season-factor [site day]
+  (max wild-water-minimum-season-factor
+       (wild-season-factor site day)))
+
+(defmethod environment-factors :environment/wild-water
+  [_ {:site/keys [shore? mean-temperature] :as site} day]
+  [[:factor/shore (if shore? 1.0 0.0)]
+   [:factor/warmth (piecewise-linear wild-water-warmth-curve mean-temperature)]
+   [:factor/season (wild-water-season-factor site day)]])
+
 (rcf/tests
   "lot-distance"
   (lot-distance {:lot/x 1 :lot/y 2} {:lot/x 4 :lot/y 0}) := 5
@@ -267,8 +296,21 @@
      (:site/coastal? (sites 3))
      (:site/water? (sites 1))
      (alluvial-factor (sites 2))
-     (alluvial-factor (sites 3))])
-  := [true false true 1.0 non-alluvial-factor]
+     (alluvial-factor (sites 3))
+     (:site/shore? (sites 1))
+     (:site/shore? (sites 2))])
+  := [true false true 1.0 non-alluvial-factor true false]
+
+  "wild-water: only shore water, warmer is richer"
+  (let [lot-site (fn [elevation neighbour-elevation]
+                   (site {:site/latitude 10.0
+                          :site/lot {:lot/elevation elevation
+                                     :lot/moisture 1.0}
+                          :site/neighbour-lots [{:lot/elevation neighbour-elevation
+                                                 :lot/moisture 1.0}]}))]
+    [(annual-mean-factor :environment/wild-water (lot-site 0.0 0.0))
+     (pos? (annual-mean-factor :environment/wild-water (lot-site 0.0 0.1)))])
+  := [0.0 true]
 
   "soil: temperate + medium moisture is best"
   (soil-fertility 15 0.3) := 1.0

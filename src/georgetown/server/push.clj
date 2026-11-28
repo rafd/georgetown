@@ -1,6 +1,5 @@
 (ns georgetown.server.push
   (:require
-    [clojure.walk :as walk]
     [bloom.commons.uuid :as uuid]
     [bloom.commons.muuntaja :as mj]
     [org.httpkit.server :as http]
@@ -9,23 +8,6 @@
     [georgetown.server.state :as s]
     [georgetown.server.db :as db-api]
     [georgetown.server.events :as events]))
-
-(def single-owner-reverse-refs
-  #{:actor/_deeds
-    :user/_actors
-    :improvement/_offers})
-
-(defn unwrap-single-owner-reverse-refs
-  ;; datascript pulls reverse component refs as a vector, but each has at most one owner
-  [data]
-  (walk/postwalk
-    (fn [form]
-      (if (and (map-entry? form)
-               (contains? single-owner-reverse-refs (key form))
-               (sequential? (val form)))
-        [(key form) (first (val form))]
-        form))
-    data))
 
 (defn island-state
   [db island-id]
@@ -70,8 +52,7 @@
           :where
           [?island :island/id ?island-id]]
           island-id)
-    (assoc :island/events (events/recent-public-events db island-id))
-    unwrap-single-owner-reverse-refs))
+    (assoc :island/events (events/recent-public-events db island-id))))
 
 (defn user-state
   [db user-id]
@@ -133,8 +114,7 @@
             island-id)
       (as-> actor
         (assoc actor :actor/events
-               (events/recent-limited-events db island-id (:actor/id actor))))
-      unwrap-single-owner-reverse-refs)))
+               (events/recent-limited-events db island-id (:actor/id actor)))))))
 
 ;; map of session-id -> {:sub/channel ... :sub/user-id ... :sub/island-id ...}
 (defonce subscriptions (atom {}))

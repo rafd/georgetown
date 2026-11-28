@@ -50,9 +50,9 @@
     (< daily-loan-payment daily-revenue)))
 
 (defn investment-lot-id
-  "The free lot a bot oligarch builds a house on; nil when it does not invest"
-  [world actor-id clearing-price free-lot-ids]
-  (let [lot-id (some-> (seq free-lot-ids)
+  "The lot a bot oligarch builds a house on; nil when it does not invest"
+  [world actor-id clearing-price lot-ids]
+  (let [lot-id (some-> (seq lot-ids)
                        shuffle
                        first)]
     (when (and lot-id
@@ -61,25 +61,29 @@
 
 ;; each bot invests at most once a run, so only the lots taken by earlier bots need tracking
 (defn house-investments
-  "[actor-id lot-id] per bot oligarch that builds a house"
+  "{:actor-id :lot-id :wild-lot} per bot oligarch that builds a house;
+   :wild-lot is set when the lot must first be bought from the homesteaders"
   [island-db]
-  (let [{:world/keys [shelter-market-stats free-lots] :as world}
-        (view/world island-db #{:world/shelter-market-stats :world/free-lots :world/actors})
-        clearing-price (:clearing-price shelter-market-stats)]
+  (let [{:world/keys [shelter-market-stats free-lots wild-lots] :as world}
+        (view/world island-db #{:world/shelter-market-stats :world/free-lots :world/wild-lots :world/actors})
+        clearing-price (:clearing-price shelter-market-stats)
+        candidate-lots (merge free-lots wild-lots)]
     (when (and clearing-price
                (pos? (or (:unserved-count shelter-market-stats) 0)))
       (->> (bot-ids world)
-           (reduce (fn [{:keys [free-lot-ids] :as memo} actor-id]
-                     (if-let [lot-id (investment-lot-id world actor-id clearing-price free-lot-ids)]
+           (reduce (fn [{:keys [lot-ids] :as memo} actor-id]
+                     (if-let [lot-id (investment-lot-id world actor-id clearing-price lot-ids)]
                        (-> memo
-                           (update :free-lot-ids disj lot-id)
-                           (update :investments conj [actor-id lot-id]))
+                           (update :lot-ids disj lot-id)
+                           (update :investments conj {:actor-id actor-id
+                                                      :lot-id lot-id
+                                                      :wild-lot (wild-lots lot-id)}))
                        memo))
-                   {:free-lot-ids (->> free-lots
-                                       (filter (fn [[_lot-id lot]]
-                                                 (blueprints/placeable? :improvement.type/house lot)))
-                                       keys
-                                       set)
+                   {:lot-ids (->> candidate-lots
+                                  (filter (fn [[_lot-id lot]]
+                                            (blueprints/placeable? :improvement.type/house lot)))
+                                  keys
+                                  set)
                     :investments []})
            :investments))))
 
@@ -87,15 +91,26 @@
   (count (:actor/loans (d/entity island-db actor-eid))))
 
 (defn house-investment-txs
-  "Borrows when short of money, then claims the lot and builds the house"
-  [{:keys [actor-id money loan-count clearing-price] :as investment}]
-  (concat
-    (when (< money (:blueprint/price (blueprints/blueprints :improvement.type/house)))
-      (actions/borrow-txs actor-id loan-count))
-    (actions/claim-and-build-txs (-> investment
-                                     (select-keys [:actor-id :state-actor-id :lot-id :lot :epoch])
-                                     (assoc :improvement-type :improvement.type/house
-                                            :offer-amounts {:offer/house.rental (rent clearing-price)})))))
+  "Borrows when short of money, then claims (or buys and clears) the lot and builds the house"
+  [{:keys [actor-id money loan-count clearing-price lot-id epoch wild-lot] :as investment}]
+  (let [build (-> investment
+                  (select-keys [:actor-id :state-actor-id :lot-id :lot :epoch])
+                  (assoc :improvement-type :improvement.type/house
+                         :offer-amounts {:offer/house.rental (rent clearing-price)}))]
+    (concat
+      (when (< money (:blueprint/price (blueprints/blueprints :improvement.type/house)))
+        (actions/borrow-txs actor-id loan-count))
+      (if wild-lot
+        ;; wilderness price is 0, so the homesteaders get no refund
+        (concat
+          (actions/transfer-deed-txs {:actor-id actor-id
+                                      :lot-id lot-id
+                                      :deed-id (:wild-lot/deed-id wild-lot)
+                                      :rate (:wild-lot/rate wild-lot)
+                                      :epoch epoch})
+          (actions/clear-wild-txs (:wild-lot/improvement-id wild-lot))
+          (actions/build-txs build))
+        (actions/claim-and-build-txs build)))))
 
 (tr/defrule oligarch-investment
   "At night, bot oligarchs borrow and build a house when rent covers the loan payment"
@@ -103,7 +118,9 @@
   [?island :island/epoch ?epoch]
   [(time/epoch->shift ?epoch) ?shift]
   [(= :time-shift/night ?shift)]
-  [(house-investments $) [[?actor-id ?lot-id] ...]]
+  [(house-investments $) [?investment ...]]
+  [(get ?investment :actor-id) ?actor-id]
+  [(get ?investment :lot-id) ?lot-id]
   [?actor :actor/id ?actor-id]
   [?actor :actor/stocks ?stock]
   [?stock :stock/resource :resource/money]
@@ -124,6 +141,7 @@
                          :clearing-price ?clearing-price
                          :state-actor-id ?state-id
                          :lot-id ?lot-id
+                         :wild-lot (:wild-lot ?investment)
                          :lot {:lot/x ?x
                                :lot/y ?y}
                          :epoch ?epoch}))

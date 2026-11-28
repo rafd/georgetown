@@ -139,7 +139,8 @@
                 :production/site site
                 :production/day (production/current-day island)}
         monthly (production/monthly-environment-factors offerable site)]
-    (when-not (:site/water? site)
+    (when (blueprints/placeable? (:blueprint/id (blueprints/offerable-id->blueprint offerable-id))
+                                 lot)
       [:<>
        [:tr
         [:td (str label " now")]
@@ -330,7 +331,10 @@
                                          :offerable-id :offer/farm.job}]
             [environment-potential-rows {:lot lot
                                          :label "Wild food"
-                                         :offerable-id :offer/homestead.foraging}]]]]
+                                         :offerable-id :offer/wilderness.foraging}]
+            [environment-potential-rows {:lot lot
+                                         :label "Fishing"
+                                         :offerable-id :offer/shore.fishing}]]]]
          [block {:label "Deed"}
           (if deed
             [:div {:tw "bg-#c4ad97 text-#592510"}

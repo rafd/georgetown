@@ -98,8 +98,9 @@
     (flows-txs db operations)))
 
 (defn create-island! [db]
-  (db-api/transact! db
-    [(island/generate)]))
+  (let [new-island (island/generate)]
+    (db-api/transact! db [new-island])
+    (db-api/transact! db (island/new-island-wild-txs new-island))))
 
 ;; generics ----
 

@@ -263,7 +263,9 @@
                (doall
                  (for [lot row-lots
                        :let [deed (:lot/deed lot)
-                             improvement (:lot/improvement lot)]]
+                             improvement (:lot/improvement lot)
+                             homesteader-lot? (= :actor.type/homesteader
+                                                 (:actor/type (:actor/_deeds deed)))]]
                    ^{:key (:lot/x lot)}
                    [:a.lot
                     {:tw "group shrink-0 relative"
@@ -281,11 +283,12 @@
                     (when deed
                       [:div.deed
                        {:tw "h-full block relative"}
-                       [:div.rate
-                        {:tw "absolute top-0 left-0 py-0.5 px-1 text-white tabular-nums"
-                         :style {:font-size "0.5em"
-                                 :background-color (->color (:actor/id (:actor/_deeds deed)))}}
-                        (:deed/rate deed)]
+                       (when-not homesteader-lot?
+                         [:div.rate
+                          {:tw "absolute top-0 left-0 py-0.5 px-1 text-white tabular-nums"
+                           :style {:font-size "0.5em"
+                                   :background-color (->color (:actor/id (:actor/_deeds deed)))}}
+                          (:deed/rate deed)])
                        (when improvement
                          [:div.improvement
                           [:div.icon {:style {:font-size (str (/ tile-size 2) "em")
@@ -294,34 +297,35 @@
                                               :line-height (str (/ tile-size 2) "em")}}
                            (let [blueprint (blueprints/blueprints (:improvement/type improvement))]
                              (:blueprint/icon blueprint))]
-                          [:div.offers
-                           {:tw "absolute bottom-0 left-0 right-0 flex justify-between"
-                            :style {:font-size "0.3em"}}
-                           (for [stock (storage-stocks (:improvement/type improvement)
-                                                       (improvement-id->stocks (:improvement/id improvement)))]
-                             ^{:key (:resource stock)}
-                             [stock-badge stock])
-                           (for [offer (->> improvement
-                                            :improvement/id
-                                            improvement-id->offers
-                                            (filter blueprints/offer-active?)
-                                            (sort-by (fn [offer]
-                                                       (blueprints/offerable-id->order (:offer/type offer)))))
-                                 :let [offerable (blueprints/offerables (:offer/type offer))]]
-                             ^{:key (:offer/id offer)}
-                             [:div.offer
-                              {:tw "bg-black px-0.75 py-0.5 gap-0.5 flex items-center"
-                               :style {:font-size "0.5em"}}
-                              [:div (:offerable/icon offerable)]
-                              [:div {:title (let [percent (str (Math/round (* 100 (:offer/utilization offer))) "%")]
-                                              (if-let [capacity (:offerable/capacity offerable)]
-                                                (str (Math/round (* (:offer/utilization offer) capacity)) " / " capacity
-                                                     " (" percent ")")
-                                                percent))}
-                               [ui/pie {:tw "w-0.6rem h-0.6rem"
-                                        :bg-color "#333"
-                                        :fg-color "green"}
-                                (:offer/utilization offer)]]])]])])]))]))
+                          (when-not homesteader-lot?
+                            [:div.offers
+                             {:tw "absolute bottom-0 left-0 right-0 flex justify-between"
+                              :style {:font-size "0.3em"}}
+                             (for [stock (storage-stocks (:improvement/type improvement)
+                                                         (improvement-id->stocks (:improvement/id improvement)))]
+                               ^{:key (:resource stock)}
+                               [stock-badge stock])
+                             (for [offer (->> improvement
+                                              :improvement/id
+                                              improvement-id->offers
+                                              (filter blueprints/offer-active?)
+                                              (sort-by (fn [offer]
+                                                         (blueprints/offerable-id->order (:offer/type offer)))))
+                                   :let [offerable (blueprints/offerables (:offer/type offer))]]
+                               ^{:key (:offer/id offer)}
+                               [:div.offer
+                                {:tw "bg-black px-0.75 py-0.5 gap-0.5 flex items-center"
+                                 :style {:font-size "0.5em"}}
+                                [:div (:offerable/icon offerable)]
+                                [:div {:title (let [percent (str (Math/round (* 100 (:offer/utilization offer))) "%")]
+                                                (if-let [capacity (:offerable/capacity offerable)]
+                                                  (str (Math/round (* (:offer/utilization offer) capacity)) " / " capacity
+                                                       " (" percent ")")
+                                                  percent))}
+                                 [ui/pie {:tw "w-0.6rem h-0.6rem"
+                                          :bg-color "#333"
+                                          :fg-color "green"}
+                                  (:offer/utilization offer)]]])])])])]))]))
           (let [[page-id {:keys [citizen-id]}] (pages/->args @pages/current-page)]
             (when (= :page/citizen page-id)
               [citizen-path-layer {:island island

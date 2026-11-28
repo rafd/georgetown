@@ -65,7 +65,7 @@
         {:blueprint/id :improvement.type/homestead
          :blueprint/label "Homestead"
          :blueprint/icon "🛖"
-         :blueprint/description "Free shelter and foraging, built by homesteaders"
+         :blueprint/description "Free shelter, built by homesteaders"
          :blueprint/user-buildable? false
          :blueprint/placements #{:placement/land}
          :blueprint/price 0
@@ -84,8 +84,16 @@
            [[:effect.direction/from-citizen :resource/time 1]
             [:effect.direction/to-citizen :resource/shelter 1]
             [:effect.direction/to-citizen :citizen/physical-stress -0.05]
-            [:effect.direction/to-citizen :citizen/mental-stress -0.05]]}
-          {:offerable/id :offer/homestead.foraging
+            [:effect.direction/to-citizen :citizen/mental-stress -0.05]]}]}
+
+        {:blueprint/id :improvement.type/wilderness
+         :blueprint/label "Wilderness"
+         :blueprint/description "Wild land, held by homesteaders"
+         :blueprint/user-buildable? false
+         :blueprint/placements #{:placement/land}
+         :blueprint/price 0
+         :blueprint/offerables
+         [{:offerable/id :offer/wilderness.foraging
            :offerable/label "Foraging"
            :offerable/icon "🧺"
            :offerable/activity-weights {:citizen/preference.spiritual-activity 0.1
@@ -100,6 +108,35 @@
                                                   :citizen/skill.fitness 0.8
                                                   :citizen/skill.social 0.1}
            :offerable/environment :environment/wild
+           :offerable/var []
+           :offerable/effects
+           [[:effect.direction/from-citizen :resource/time 1]
+            [:effect.direction/to-citizen :resource/food 4]
+            [:effect.direction/to-citizen :citizen/physical-stress 0.06]
+            [:effect.direction/to-citizen :citizen/mental-stress 0.01]]}]}
+
+        {:blueprint/id :improvement.type/shore
+         :blueprint/label "Shore"
+         :blueprint/description "Wild shore waters, held by homesteaders"
+         :blueprint/user-buildable? false
+         :blueprint/placements #{:placement/water}
+         :blueprint/price 0
+         :blueprint/offerables
+         [{:offerable/id :offer/shore.fishing
+           :offerable/label "Fishing"
+           :offerable/icon "🎣"
+           :offerable/activity-weights {:citizen/preference.spiritual-activity 0.2
+                                        :citizen/preference.social-activity 0.1
+                                        :citizen/preference.physical-activity 0.6
+                                        :citizen/preference.intellectual-activity 0.1}
+           :offerable/capacity 2
+           :offerable/time-shifts #{:time-shift/morning
+                                    :time-shift/afternoon
+                                    :time-shift/evening}
+           :offerable/skill-productivity-weights {:citizen/skill.intellect 0.2
+                                                  :citizen/skill.fitness 0.7
+                                                  :citizen/skill.social 0.1}
+           :offerable/environment :environment/wild-water
            :offerable/var []
            :offerable/effects
            [[:effect.direction/from-citizen :resource/time 1]

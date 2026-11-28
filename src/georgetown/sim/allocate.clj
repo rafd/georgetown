@@ -5,6 +5,7 @@
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.citizen :as citizen]
     [georgetown.sim.constants :as constants]
+    [georgetown.sim.environment :as environment]
     [georgetown.sim.time :as time]
     [georgetown.sim.util.ortools :as ortools]))
 
@@ -140,6 +141,48 @@
                 :remaining-budgets {}})
        :allocations))
 
+;; offers of one group differ only by lot, so for each citizen their joy differs only by travel;
+;; a citizen considers the nearest ones of a large group (wilderness, shore), enough for
+;; everyone on its lot plus some spare, which keeps the solver's pair count small
+(def nearest-offer-spare-count 4)
+
+(defn offer-group-key [offer]
+  [(:offer/type offer)
+   (:offer/amount offer)
+   (:offer/owner-id offer)])
+
+(defn nearest-group-offers
+  [{:keys [group-offers lot citizens-on-lot]}]
+  (let [capacity (or (->> group-offers
+                          (keep :allocate/capacity)
+                          (reduce min ##Inf))
+                     ##Inf)
+        offer-count (if (= ##Inf capacity)
+                      nearest-offer-spare-count
+                      (+ nearest-offer-spare-count
+                         (long (Math/ceil (/ citizens-on-lot capacity)))))]
+    (if (<= (count group-offers) offer-count)
+      group-offers
+      (->> group-offers
+           (sort-by (fn [offer]
+                      (environment/lot-distance lot (:offer/lot offer))))
+           (take offer-count)))))
+
+(defn candidate-offers-by-lot
+  "citizen lot -> offers to consider (all of small groups, the nearest of large ones)"
+  [citizens offers]
+  (let [groups (vals (group-by offer-group-key offers))
+        citizen-count-by-lot (frequencies (map :citizen/lot citizens))]
+    (->> citizen-count-by-lot
+         (map (fn [[lot citizens-on-lot]]
+                [lot (->> groups
+                          (mapcat (fn [group-offers]
+                                    (nearest-group-offers {:group-offers group-offers
+                                                           :lot lot
+                                                           :citizens-on-lot citizens-on-lot})))
+                          vec)]))
+         (into {}))))
+
 (defn allocate-shift
   "Assigns each citizen's current shift to at most one time-offer (nil = idle),
   maximizing the sum over citizens of sqrt(joy of the chosen offer), subject to
@@ -162,9 +205,10 @@
         ;; coefficients are net of idling, so leaving a citizen unassigned == idle,
         ;; and pairs with a coefficient <= 0 can never improve the objective;
         ;; jitter breaks ties randomly (the solver itself is deterministic)
+        candidate-offers (candidate-offers-by-lot citizens offers)
         pairs (vec
                 (for [citizen citizens
-                      offer offers
+                      offer (candidate-offers (:citizen/lot citizen))
                       :when (and (<= (:allocate/citizen-money-cost offer)
                                      (citizen/money citizen))
                                  (<= (:allocate/wage offer)
@@ -241,6 +285,22 @@
 #_(rcf/enable!)
 
 (rcf/tests
+  "nearest-group-offers: large groups keep the nearest, enough for the lot's citizens"
+  (let [group-offers (->> (range 20)
+                          (map (fn [x]
+                                 {:offer/id x
+                                  :offer/lot {:lot/x x :lot/y 0}
+                                  :allocate/capacity 2})))]
+    (->> (nearest-group-offers {:group-offers group-offers
+                                :lot {:lot/x 0 :lot/y 0}
+                                :citizens-on-lot 3})
+         (map :offer/id))
+    := [0 1 2 3 4 5]
+    (count (nearest-group-offers {:group-offers (take 3 group-offers)
+                                  :lot {:lot/x 0 :lot/y 0}
+                                  :citizens-on-lot 3}))
+    := 3)
+
   "job-seeker?"
   (let [prices {:food-price 5.0
                 :shelter-price 5.0}]

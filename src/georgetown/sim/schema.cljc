@@ -178,7 +178,8 @@
     :lot/y {:dat/type :db.type/long
             :dat/spec types/NonNegInt}
     :lot/deed {:dat/rel [:dat.rel/one :entity/deed :deed/id]}
-    :lot/improvement {:dat/rel [:dat.rel/one :entity/improvement :improvement/id]}
+    :lot/improvement {:dat/rel [:dat.rel/one :entity/improvement :improvement/id]
+                      :dat/component? true}
     :lot/elevation {:dat/type :db.type/float
                     :dat/spec [:double {:min 0 :max 1}]}
     :lot/moisture {:dat/type :db.type/float

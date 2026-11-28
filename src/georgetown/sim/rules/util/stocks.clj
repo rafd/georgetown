@@ -40,13 +40,6 @@
                        :amount amount
                        :current-amount current-amount})))))
 
-(defn single
-  "Reverse refs are an entity for components, a set otherwise"
-  [x]
-  (if (set? x)
-    (first x)
-    x))
-
 (def actor-type->sector
   {:actor.type/oligarch :sector/oligarchs
    :actor.type/state :sector/government
@@ -54,10 +47,10 @@
 
 (defn improvement-owner
   [improvement-entity]
-  (some-> (single (:lot/_improvement improvement-entity))
+  (some-> improvement-entity
+          :lot/_improvement
           :lot/deed
-          :actor/_deeds
-          single))
+          :actor/_deeds))
 
 (defn sector
   "Improvement stocks count toward their owner's sector"
@@ -72,11 +65,11 @@
 (defn holder-island
   [holder-entity stocks-attr]
   (case stocks-attr
-    :citizen/stocks (single (:island/_citizens holder-entity))
-    :actor/stocks (single (:island/_actors holder-entity))
-    :improvement/stocks (some-> (single (:lot/_improvement holder-entity))
-                                :island/_lots
-                                single)))
+    :citizen/stocks (:island/_citizens holder-entity)
+    :actor/stocks (:island/_actors holder-entity)
+    :improvement/stocks (some-> holder-entity
+                                :lot/_improvement
+                                :island/_lots)))
 
 (defn flow
   "Ledger entry: amount (may be negative) of resource that a flow moves into a sector"

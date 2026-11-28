@@ -173,8 +173,7 @@
   [offer]
   (-> offer
       :improvement/_offers
-      :lot/_improvement
-      first))
+      :lot/_improvement))
 
 (defn grown-skill-level
   [{:keys [level talent weight]}]

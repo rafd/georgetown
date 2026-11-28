@@ -29,7 +29,7 @@
                  [applied-science/js-interop "0.4.2"]
 
                  ;; db
-                 [com.github.rafd/dat "0.0.1-20261128-0"]
+                 [com.github.rafd/dat "0.0.1-20261128-1"]
                  [datascript "1.8.1"]
                  [com.taoensso/nippy "3.7.0"]
                  ;; telemetry

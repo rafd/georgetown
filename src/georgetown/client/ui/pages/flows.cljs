@@ -64,7 +64,7 @@
    [:resource/work :flow/jobs] "work"
    [:resource/money :flow/rent] "rent"
    [:resource/money :flow/services] "services"
-   [:resource/food :flow/services] "foraging"})
+   [:resource/food :flow/services] "foraging & fishing"})
 
 (defn flow-label [resource flow-key]
   (or (offer-group-labels [resource flow-key])

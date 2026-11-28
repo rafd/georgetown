@@ -39,8 +39,8 @@
   [offer-id amount]
   [:db/add [:offer/id offer-id] :offer/amount amount])
 
-(defn claim-and-build-txs
-  [{:keys [actor-id state-actor-id lot-id lot epoch improvement-type offer-amounts]}]
+(defn build-txs
+  [{:keys [actor-id state-actor-id lot-id lot improvement-type offer-amounts]}]
   (let [price (:blueprint/price (blueprints/blueprints improvement-type))]
     (concat
       (stocks/transfer {:from [:actor/id actor-id]
@@ -50,10 +50,6 @@
                         :resource :resource/money
                         :amount price
                         :flow :flow/building})
-      (deed-txs {:actor-id actor-id
-                 :lot-id lot-id
-                 :rate 0
-                 :epoch epoch})
       [(improvement-tx {:lot-id lot-id
                         :improvement-type improvement-type
                         :offer-amounts offer-amounts})
@@ -64,6 +60,36 @@
                                      " on " [::render/lot {:lot-id lot-id
                                                            :lot-x (:lot/x lot)
                                                            :lot-y (:lot/y lot)}]]})])))
+
+(defn claim-and-build-txs
+  [{:keys [actor-id lot-id epoch] :as build}]
+  (concat
+    (deed-txs {:actor-id actor-id
+               :lot-id lot-id
+               :rate 0
+               :epoch epoch})
+    (build-txs build)))
+
+(defn transfer-deed-txs
+  "Replaces the lot's deed with one for the buyer; the rate goes up by 1"
+  [{:keys [actor-id lot-id deed-id rate epoch]}]
+  (concat
+    [[:db/retractEntity [:deed/id deed-id]]]
+    (deed-txs {:actor-id actor-id
+               :lot-id lot-id
+               :rate (inc rate)
+               :epoch epoch})))
+
+(defn wild-improvement-type?
+  [improvement-type]
+  (contains? #{:improvement.type/wilderness
+               :improvement.type/shore}
+             improvement-type))
+
+(defn clear-wild-txs
+  "Wilderness and shore are free, so clearing them has no refund and no event"
+  [improvement-id]
+  [[:db/retractEntity [:improvement/id improvement-id]]])
 
 (defn borrow-txs
   [actor-id loan-count]

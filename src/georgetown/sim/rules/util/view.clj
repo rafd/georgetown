@@ -131,6 +131,39 @@
                        :lot/elevation elevation}]))
        (into {})))
 
+(defn wild-lots
+  "Homesteader lots that hold wilderness or shore; others may buy them"
+  [island-db]
+  (->> (d/q '[:find ?lot-id ?x ?y ?elevation ?improvement-id ?improvement-type ?deed-id ?rate ?owner-id
+              :in $ [?improvement-type ...]
+              :where
+              [?improvement :improvement/type ?improvement-type]
+              [?improvement :improvement/id ?improvement-id]
+              [?lot :lot/improvement ?improvement]
+              [?lot :lot/id ?lot-id]
+              [?lot :lot/x ?x]
+              [?lot :lot/y ?y]
+              [?lot :lot/elevation ?elevation]
+              [?lot :lot/deed ?deed]
+              [?deed :deed/id ?deed-id]
+              [?deed :deed/rate ?rate]
+              [?owner :actor/deeds ?deed]
+              [?owner :actor/type :actor.type/homesteader]
+              [?owner :actor/id ?owner-id]]
+            island-db
+            [:improvement.type/wilderness
+             :improvement.type/shore])
+       (map (fn [[lot-id x y elevation improvement-id improvement-type deed-id rate owner-id]]
+              [lot-id {:lot/x x
+                       :lot/y y
+                       :lot/elevation elevation
+                       :wild-lot/improvement-id improvement-id
+                       :wild-lot/improvement-type improvement-type
+                       :wild-lot/deed-id deed-id
+                       :wild-lot/rate rate
+                       :wild-lot/owner-id owner-id}]))
+       (into {})))
+
 (defn world-value
   [island-db world-key improvements]
   (case world-key
@@ -145,6 +178,7 @@
     :world/offers (active-offers @improvements)
     :world/utilizations (utilizations island-db)
     :world/free-lots (free-lots island-db)
+    :world/wild-lots (wild-lots island-db)
     :world/food-market-stats (island/market-stats island-db :resource/food)
     :world/shelter-market-stats (island/market-stats island-db :resource/shelter)))
 

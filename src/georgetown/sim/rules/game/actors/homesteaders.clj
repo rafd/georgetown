@@ -22,16 +22,17 @@
 
 (defn homestead-lot-score [site]
   (environment/annual-mean-factor
-    (:offerable/environment (blueprints/offerables :offer/homestead.foraging))
+    (:offerable/environment (blueprints/offerables :offer/wilderness.foraging))
     site))
 
 ;; lower = stronger preference for good lots
 (def homestead-lot-choice-temperature 0.15)
 
-(defn homestead-lot-ids
+(defn homestead-sites
+  "[lot-id wilderness-improvement-id] per homestead to build"
   [island-db]
-  (let [{:world/keys [citizens free-lots] :as world}
-        (view/world island-db #{:world/citizens :world/offers :world/utilizations :world/free-lots :world/actors})
+  (let [{:world/keys [citizens wild-lots] :as world}
+        (view/world island-db #{:world/citizens :world/offers :world/utilizations :world/wild-lots :world/actors})
         capacity (:offerable/capacity (blueprints/offerables :offer/homestead.shelter))
         homestead-count (if (seq (view/actor-ids-of-type world :actor.type/homesteader))
                           (-> (- (count (allocation/unhoused-tagged-citizen-ids citizens))
@@ -44,24 +45,26 @@
     (if (zero? homestead-count)
       []
       (let [sites (island/sites island-db)]
-        (math/softmax-sample
-          {:softmax/scores (->> free-lots
-                                (filter (fn [[_lot-id lot]]
-                                          (blueprints/placeable? :improvement.type/homestead lot)))
-                                (map (fn [[lot-id _lot]]
-                                       [lot-id (homestead-lot-score (sites lot-id))]))
-                                (filter (fn [[_lot-id score]]
-                                          (pos? score))))
-           :softmax/temperature homestead-lot-choice-temperature
-           :softmax/count homestead-count})))))
+        (->> (math/softmax-sample
+               {:softmax/scores (->> wild-lots
+                                     (filter (fn [[_lot-id lot]]
+                                               (= :improvement.type/wilderness (:wild-lot/improvement-type lot))))
+                                     (map (fn [[lot-id _lot]]
+                                            [lot-id (homestead-lot-score (sites lot-id))]))
+                                     (filter (fn [[_lot-id score]]
+                                               (pos? score))))
+                :softmax/temperature homestead-lot-choice-temperature
+                :softmax/count homestead-count})
+             (map (fn [lot-id]
+                    [lot-id (get-in wild-lots [lot-id :wild-lot/improvement-id])])))))))
 
 (tr/defrule homesteading
-  "At night, the homesteader builds free homesteads for unhoused citizens"
+  "At night, the homesteader turns wilderness into free homesteads for unhoused citizens"
   :what
   [?island :island/epoch ?epoch]
   [(time/epoch->shift ?epoch) ?shift]
   [(= :time-shift/night ?shift)]
-  [(homestead-lot-ids $) [?lot-id ...]]
+  [(homestead-sites $) [[?lot-id ?wilderness-id] ...]]
   [?lot :lot/id ?lot-id]
   [?lot :lot/x ?x]
   [?lot :lot/y ?y]
@@ -70,10 +73,11 @@
   [?state :actor/type :actor.type/state]
   [?state :actor/id ?state-id]
   :then
-  (actions/claim-and-build-txs {:actor-id ?homesteader-id
-                                :state-actor-id ?state-id
-                                :lot-id ?lot-id
-                                :lot {:lot/x ?x
-                                      :lot/y ?y}
-                                :epoch ?epoch
-                                :improvement-type :improvement.type/homestead}))
+  (concat
+    (actions/clear-wild-txs ?wilderness-id)
+    (actions/build-txs {:actor-id ?homesteader-id
+                        :state-actor-id ?state-id
+                        :lot-id ?lot-id
+                        :lot {:lot/x ?x
+                              :lot/y ?y}
+                        :improvement-type :improvement.type/homestead})))

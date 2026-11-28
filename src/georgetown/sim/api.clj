@@ -89,8 +89,7 @@
             island-id (s/qget tx [:lot/id lot-id]
                               [:island/_lots :island/id])
             deed (:lot/deed lot)
-            ;; datascript returns reverse component refs as a vector
-            previous-owner-id (:actor/id (first (:actor/_deeds deed)))
+            previous-owner-id (:actor/id (:actor/_deeds deed))
             purchase-event-txs
             (events/event-txs tx island-id
                               {:event/type :event.type/lot-purchased
@@ -114,12 +113,11 @@
                    [:deposit previous-owner-id refund-amount :flow/lot-purchase]
                    ;; charge new owner
                    [:withdraw actor-id refund-amount :flow/lot-purchase]])
-                ;; remove previous deed
-                [[:db/retractEntity [:deed/id (:deed/id deed)]]]
-                (actions/deed-txs {:actor-id actor-id
-                                   :lot-id lot-id
-                                   :rate (inc (:deed/rate deed))
-                                   :epoch current-epoch})
+                (actions/transfer-deed-txs {:actor-id actor-id
+                                            :lot-id lot-id
+                                            :deed-id (:deed/id deed)
+                                            :rate (:deed/rate deed)
+                                            :epoch current-epoch})
                 purchase-event-txs)))
           (db/transact! tx
             (concat
@@ -364,8 +362,7 @@
     (fn [{:keys [tx loan-id amount]}]
       (let [loan (s/by-id tx [:loan/id loan-id] [:loan/amount
                                               {:actor/_loans [:actor/id]}])
-            ;; datascript returns reverse component refs as a vector
-            actor-id (:actor/id (first (:actor/_loans loan)))]
+            actor-id (:actor/id (:actor/_loans loan))]
         (if (<= (:loan/amount loan) amount)
           (let [island-id (s/qget tx [:loan/id loan-id]
                                   [:actor/_loans :island/_actors :island/id])]

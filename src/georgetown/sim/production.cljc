@@ -24,7 +24,11 @@
    ;; wild food from heat x water (law of the minimum), less under warm wet canopy, plus fishing on the coast
    :factor/wild "Wild food"
    ;; today's warmth vs the warmest time of year, with a floor (winter hunting, roots and nuts)
-   :factor/season "Season"})
+   :factor/season "Season"
+   ;; fishing needs water next to land
+   :factor/shore "Shore"
+   ;; lot mean temperature; warmer water is richer
+   :factor/warmth "Warmth"})
 
 (defn skill-productivity [citizen weights]
   (if (seq weights)
