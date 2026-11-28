@@ -280,10 +280,7 @@
                        {:tw "absolute inset-0 border-4 border-white-400 pointer-events-none opacity-50"}])
                     (when deed
                       [:div.deed
-                       {:tw "h-full block relative"
-                        :style {:border-width "2px"
-                                :border-style "solid"
-                                :border-color (->color (:actor/id (:actor/_deeds deed)))}}
+                       {:tw "h-full block relative"}
                        [:div.rate
                         {:tw "absolute top-0 left-0 py-0.5 px-1 text-white tabular-nums"
                          :style {:font-size "0.5em"
