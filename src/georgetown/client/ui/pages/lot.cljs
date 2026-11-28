@@ -152,14 +152,49 @@
         [:td (str label " Jan–Dec")]
         [:td [monthly-sparkline-view monthly]]]])))
 
-(defn offer-citizens-view
-  [offer]
-  (when-let [citizens (seq (:citizen/_offer offer))]
+(defn citizens-view
+  [citizens]
+  (when (seq citizens)
     [:div.citizens {:tw "flex flex-wrap gap-x-1 text-xs"}
      (for [citizen (sort-by ui/citizen-display-name citizens)]
        ^{:key (:citizen/id citizen)}
        [events/citizen-view {:citizen-id (:citizen/id citizen)
                              :citizen-name (:citizen/name citizen)}])]))
+
+(defn offer-citizens-view
+  [offer]
+  [citizens-view (:citizen/_offer offer)])
+
+(defn offerable-label-view
+  [offerable]
+  [:div.offer-type {:tw "grow flex items-center gap-1"}
+   [:span
+    (:offerable/icon offerable) " "
+    (:offerable/label offerable)]
+   [ui/shift-indicator (:offerable/time-shifts offerable)]])
+
+(defn improvement-offer-citizens
+  [improvement-id offer-type]
+  (->> @state/island
+       :island/citizens
+       (filter (fn [citizen]
+                 (let [offer (:citizen/offer citizen)]
+                   (and (= offer-type (:offer/type offer))
+                        (= improvement-id
+                           (:improvement/id (:improvement/_offers offer)))))))))
+
+(defn public-improvement-view
+  [improvement]
+  (let [blueprint (blueprints/blueprints (:improvement/type improvement))]
+    [block {:label "Improvement"}
+     [:div
+      (:blueprint/icon blueprint) " " (:blueprint/label blueprint)]
+     (for [offerable (:blueprint/offerables blueprint)]
+       ^{:key (:offerable/id offerable)}
+       [:div {:tw "border-1 p-1 space-y-1"}
+        [offerable-label-view offerable]
+        [citizens-view (improvement-offer-citizens (:improvement/id improvement)
+                                                   (:offerable/id offerable))]])]))
 
 (defn offer-amount-view
   [{:keys [offer-amount improvement-id offerable-id]}]
@@ -377,7 +412,10 @@
              [ui/join-island-button @state/island-id]
              :else
              [ui/login-button])]]
-         (when owner?
+         (cond
+           (and (not owner?) improvement)
+           [public-improvement-view improvement]
+           owner?
            [block {:label "Improvement"}
             (if (nil? improvement)
               [block {:label "Build..."}
@@ -424,11 +462,7 @@
                       ^{:key (:offerable/id offerable)}
                       [:div {:tw "border-1 p-1 space-y-1"}
                        [:div.header {:tw "flex items-center"}
-                        [:div.offer-type {:tw "grow flex items-center gap-1"}
-                         [:span
-                          (:offerable/icon offerable) " "
-                          (:offerable/label offerable)]
-                         [ui/shift-indicator (:offerable/time-shifts offerable)]]
+                        [offerable-label-view offerable]
                         (let [utilization (or (:offer/utilization offer) 0)]
                           [:div.utilization {:tw "flex items-center gap-1"
                                              :title (str (Math/round (* utilization 100)) "%")}
