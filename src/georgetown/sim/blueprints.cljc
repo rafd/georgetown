@@ -31,7 +31,23 @@
             [:effect.direction/to-citizen :resource/shelter 1]
             [:effect.direction/to-actor :resource/money :var/rent-rate]
             [:effect.direction/to-citizen :citizen/physical-stress -0.1]
-            [:effect.direction/to-citizen :citizen/mental-stress -0.1]]}]}
+            [:effect.direction/to-citizen :citizen/mental-stress -0.1]]}
+          {:offerable/id :offer/house.rest
+           :offerable/label "Rest"
+           :offerable/icon "😴"
+           :offerable/activity-weights {:citizen/preference.spiritual-activity 0.5
+                                        :citizen/preference.social-activity 0.2
+                                        :citizen/preference.physical-activity 0.1
+                                        :citizen/preference.intellectual-activity 0.2}
+           :offerable/capacity 2
+           :offerable/time-shifts #{:time-shift/morning
+                                    :time-shift/afternoon
+                                    :time-shift/evening}
+           :offerable/var []
+           :offerable/effects
+           [[:effect.direction/from-citizen :resource/time 1]
+            [:effect.direction/to-citizen :citizen/physical-stress -0.04]
+            [:effect.direction/to-citizen :citizen/mental-stress -0.04]]}]}
 
         {:blueprint/id :improvement.type/apartment
          :blueprint/label "Apartment"
@@ -59,7 +75,23 @@
             [:effect.direction/to-citizen :resource/shelter 1]
             [:effect.direction/to-actor :resource/money :var/rent-rate]
             [:effect.direction/to-citizen :citizen/physical-stress -0.1]
-            [:effect.direction/to-citizen :citizen/mental-stress -0.05]]}]}
+            [:effect.direction/to-citizen :citizen/mental-stress -0.05]]}
+          {:offerable/id :offer/apartment.rest
+           :offerable/label "Rest"
+           :offerable/icon "😴"
+           :offerable/activity-weights {:citizen/preference.spiritual-activity 0.5
+                                        :citizen/preference.social-activity 0.2
+                                        :citizen/preference.physical-activity 0.1
+                                        :citizen/preference.intellectual-activity 0.2}
+           :offerable/capacity 25
+           :offerable/time-shifts #{:time-shift/morning
+                                    :time-shift/afternoon
+                                    :time-shift/evening}
+           :offerable/var []
+           :offerable/effects
+           [[:effect.direction/from-citizen :resource/time 1]
+            [:effect.direction/to-citizen :citizen/physical-stress -0.04]
+            [:effect.direction/to-citizen :citizen/mental-stress -0.03]]}]}
 
 
         {:blueprint/id :improvement.type/homestead
@@ -84,7 +116,23 @@
            [[:effect.direction/from-citizen :resource/time 1]
             [:effect.direction/to-citizen :resource/shelter 1]
             [:effect.direction/to-citizen :citizen/physical-stress -0.05]
-            [:effect.direction/to-citizen :citizen/mental-stress -0.05]]}]}
+            [:effect.direction/to-citizen :citizen/mental-stress -0.05]]}
+          {:offerable/id :offer/homestead.rest
+           :offerable/label "Rest"
+           :offerable/icon "😴"
+           :offerable/activity-weights {:citizen/preference.spiritual-activity 0.5
+                                        :citizen/preference.social-activity 0.2
+                                        :citizen/preference.physical-activity 0.1
+                                        :citizen/preference.intellectual-activity 0.2}
+           :offerable/capacity 2
+           :offerable/time-shifts #{:time-shift/morning
+                                    :time-shift/afternoon
+                                    :time-shift/evening}
+           :offerable/var []
+           :offerable/effects
+           [[:effect.direction/from-citizen :resource/time 1]
+            [:effect.direction/to-citizen :citizen/physical-stress -0.03]
+            [:effect.direction/to-citizen :citizen/mental-stress -0.03]]}]}
 
         {:blueprint/id :improvement.type/wilderness
          :blueprint/label "Wilderness"
