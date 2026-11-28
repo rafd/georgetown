@@ -44,11 +44,12 @@
     (doseq [[constraint-type & args] constraints]
       (case constraint-type
         :at-most-one
-        (let [[var-ids] args]
-          (.addAtMostOne model ^"[Lcom.google.ortools.sat.Literal;"
-                               (->> var-ids
-                                    (map bool-vars-by-id)
-                                    (into-array Literal))))
+        (let [[var-ids] args
+              ^"[Lcom.google.ortools.sat.Literal;" literals
+              (->> var-ids
+                   (map bool-vars-by-id)
+                   (into-array Literal))]
+          (.addAtMostOne model literals))
         :<=
         (let [[coefficient-by-var-id bound] args]
           (.addLessOrEqual model
