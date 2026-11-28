@@ -422,7 +422,7 @@
               (let [blueprint (blueprints/blueprints (:improvement/type improvement))]
                 [:div
                  [:div
-                  (:blueprint/icon blueprint)]
+                  (:blueprint/icon blueprint) " " (:blueprint/label blueprint)]
                  (when (seq (:blueprint/stocks blueprint))
                    (let [stocks (->> @state/improvements
                                      (filter (fn [other-improvement]
