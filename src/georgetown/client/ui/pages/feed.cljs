@@ -3,17 +3,7 @@
     [bloom.commons.pages :as pages]
     [georgetown.client.state :as state]
     [georgetown.client.ui.events :as events]
-    [georgetown.client.ui.map :as map]
-    [georgetown.sim.time :as time]))
-
-(defn event-row [event]
-  [:div {:tw "text-sm flex gap-2"}
-   [:span {:tw "tabular-nums text-gray-500 shrink-0"}
-    (time/format-date (:event/epoch event))]
-   [:span
-    (when (= :visibility/limited (:event/visibility event))
-      {:tw "italic"})
-    [events/render event]]])
+    [georgetown.client.ui.map :as map]))
 
 (defn feed-view []
   (let [events (->> (concat (:island/events @state/island)
@@ -28,7 +18,7 @@
       (doall
         (for [event events]
           ^{:key (:event/id event)}
-          [event-row event]))]]))
+          [events/row-view event]))]]))
 
 (defn page [_]
   [map/page-wrapper

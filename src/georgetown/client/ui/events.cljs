@@ -4,7 +4,8 @@
     [event.render :as-alias render]
     [georgetown.client.state :as state]
     [georgetown.client.ui.common :as ui]
-    [georgetown.sim.blueprints :as blueprints]))
+    [georgetown.sim.blueprints :as blueprints]
+    [georgetown.sim.time :as time]))
 
 (defn actor-label
   [actor-id]
@@ -77,3 +78,13 @@
           nodes)
     ;; events stored before :event/render existed, and retired types
     [:span (str (:event/type event))]))
+
+(defn row-view
+  [event]
+  [:div {:tw "text-sm flex gap-2"}
+   [:span {:tw "tabular-nums text-gray-500 shrink-0"}
+    (time/format-date (:event/epoch event))]
+   [:span
+    (when (= :visibility/limited (:event/visibility event))
+      {:tw "italic"})
+    [render event]]])
