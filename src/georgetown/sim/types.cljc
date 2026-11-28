@@ -71,7 +71,7 @@
   [:map {:closed true}
    [:blueprint/id [:qualified-keyword {:namespace :improvement.type}]]
    [:blueprint/label :string]
-   [:blueprint/icon {:optional true} :string]
+   [:blueprint/icon :string]
    [:blueprint/description :string]
    [:blueprint/user-buildable? :boolean]
    [:blueprint/placements [:set [:enum :placement/land :placement/water]]]

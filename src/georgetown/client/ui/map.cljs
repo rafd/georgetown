@@ -296,7 +296,10 @@
                                               :pointer-events "none"
                                               :line-height (str (/ tile-size 2) "em")}}
                            (let [blueprint (blueprints/blueprints (:improvement/type improvement))]
-                             (:blueprint/icon blueprint))]
+                             (when-not (contains? #{:improvement.type/wilderness
+                                                    :improvement.type/shore}
+                                                  (:improvement/type improvement))
+                               (:blueprint/icon blueprint)))]
                           (when-not homesteader-lot?
                             [:div.offers
                              {:tw "absolute bottom-0 left-0 right-0 flex justify-between"

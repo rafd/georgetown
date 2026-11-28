@@ -136,6 +136,7 @@
 
         {:blueprint/id :improvement.type/wilderness
          :blueprint/label "Wilderness"
+         :blueprint/icon "🟩"
          :blueprint/description "Wild land, held by homesteaders"
          :blueprint/user-buildable? false
          :blueprint/placements #{:placement/land}
@@ -165,6 +166,7 @@
 
         {:blueprint/id :improvement.type/shore
          :blueprint/label "Shore"
+         :blueprint/icon "🟦"
          :blueprint/description "Wild shore waters, held by homesteaders"
          :blueprint/user-buildable? false
          :blueprint/placements #{:placement/water}
