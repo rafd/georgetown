@@ -9,7 +9,6 @@
     [georgetown.client.ui.common :as ui]
     [georgetown.client.ui.dataviz :as dataviz]
     [georgetown.client.ui.events :as events]
-    [georgetown.client.ui.map :as map]
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.production :as production]
     [georgetown.sim.time :as time]
@@ -517,8 +516,7 @@
 
 (defn page
   [[_ {:keys [lot-id]}]]
-  [map/page-wrapper
-   [sidebar lot-id]])
+  [sidebar lot-id])
 
 (pages/register-page!
   {:page/id :page/lot

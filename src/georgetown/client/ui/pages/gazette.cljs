@@ -5,7 +5,6 @@
     [georgetown.client.state :as state]
     [georgetown.sim.types :as types]
     [georgetown.client.ui.dataviz :as dataviz]
-    [georgetown.client.ui.map :as map]
     [georgetown.client.ui.common :as ui]
     [reagent.core :as r]))
 
@@ -245,8 +244,7 @@
 
 (defn page
   [_]
-  [map/page-wrapper
-   [stats-view @state/island]])
+  [stats-view @state/island])
 
 (pages/register-page!
   {:page/id :page/gazette

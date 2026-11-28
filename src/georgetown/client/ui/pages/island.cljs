@@ -1,14 +1,12 @@
 (ns georgetown.client.ui.pages.island
   (:require
     [bloom.commons.pages :as pages]
-    [georgetown.client.state :as state]
-    [georgetown.client.ui.map :as map]))
+    [georgetown.client.state :as state]))
 
 (defn island-view
   [_]
-  [map/page-wrapper
-   [:div
-    "Welcome to Georgetown!"]])
+  [:div
+   "Welcome to Georgetown!"])
 
 (pages/register-page!
   {:page/id :page/island

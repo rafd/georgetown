@@ -6,7 +6,6 @@
     [georgetown.client.ui.cashflow :as cashflow]
     [georgetown.client.ui.common :as ui]
     [georgetown.client.ui.dataviz :as dataviz]
-    [georgetown.client.ui.map :as map]
     [georgetown.client.ui.table :as table]
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.time :as time]))
@@ -178,8 +177,7 @@
       [cashflow-table]])])
 
 (defn page []
-  [map/page-wrapper
-   [financial-report-view]])
+  [financial-report-view])
 
 (pages/register-page!
   {:page/id :page/finances

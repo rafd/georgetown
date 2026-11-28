@@ -4,7 +4,6 @@
     [georgetown.client.state :as state]
     [georgetown.client.ui.common :as ui]
     [georgetown.client.ui.dataviz :as dataviz]
-    [georgetown.client.ui.map :as map]
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.time :as time]))
 
@@ -196,8 +195,7 @@
 
 (defn page
   [[_ {:keys [citizen-id]}]]
-  [map/page-wrapper
-   [citizen-view citizen-id]])
+  [citizen-view citizen-id])
 
 (pages/register-page!
   {:page/id :page/citizen

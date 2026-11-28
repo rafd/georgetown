@@ -3,7 +3,6 @@
     [bloom.commons.pages :as pages]
     [georgetown.client.state :as state]
     [georgetown.client.ui.common :as ui]
-    [georgetown.client.ui.map :as map]
     [georgetown.client.ui.table :as table]
     [georgetown.sim.time :as time]))
 
@@ -109,8 +108,7 @@
                                                                                 :citizen-id (:citizen/id (:citizen row))}]))})}]]))
 
 (defn page [_]
-  [map/page-wrapper
-   [citizens-view]])
+  [citizens-view])
 
 (pages/register-page!
   {:page/id :page/citizens

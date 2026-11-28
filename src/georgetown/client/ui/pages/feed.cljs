@@ -2,8 +2,7 @@
   (:require
     [bloom.commons.pages :as pages]
     [georgetown.client.state :as state]
-    [georgetown.client.ui.events :as events]
-    [georgetown.client.ui.map :as map]))
+    [georgetown.client.ui.events :as events]))
 
 (defn feed-view []
   (let [events (->> (concat (:island/events @state/island)
@@ -21,8 +20,7 @@
           [events/row-view event]))]]))
 
 (defn page [_]
-  [map/page-wrapper
-   [feed-view]])
+  [feed-view])
 
 (pages/register-page!
   {:page/id :page/feed

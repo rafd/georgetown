@@ -4,8 +4,7 @@
     [bloom.commons.pages :as pages]
     [georgetown.client.ui.common :as ui]
     [georgetown.sim.debt :as debt]
-    [georgetown.client.state :as state]
-    [georgetown.client.ui.map :as map]))
+    [georgetown.client.state :as state]))
 
 (defn loan-view
   [loan]
@@ -97,8 +96,7 @@
      "None")])
 
 (defn page []
-  [map/page-wrapper
-   [bank-view]])
+  [bank-view])
 
 (pages/register-page!
   {:page/id :page/bank

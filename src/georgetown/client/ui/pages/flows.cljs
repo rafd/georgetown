@@ -3,7 +3,6 @@
     [bloom.commons.pages :as pages]
     [clojure.string :as string]
     [georgetown.client.state :as state]
-    [georgetown.client.ui.map :as map]
     [georgetown.client.ui.stock-flow :as stock-flow]))
 
 ;; flows come from :sim.out/flows, {resource {flow-key {sector amount}}}, since the previous report;
@@ -351,8 +350,7 @@
 
 (defn page
   [_]
-  [map/page-wrapper
-   [flows-view]])
+  [flows-view])
 
 (pages/register-page!
   {:page/id :page/flows
