@@ -37,6 +37,7 @@
                    :lot/y
                    :lot/elevation
                    :lot/moisture
+                   :lot/seed
                    {:lot/deed
                     [:deed/id
                      :deed/rate

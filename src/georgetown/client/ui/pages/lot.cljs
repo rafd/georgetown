@@ -369,7 +369,7 @@
                                          :offerable-id :offer/wilderness.foraging}]
             [environment-potential-rows {:lot lot
                                          :label "Fishing"
-                                         :offerable-id :offer/shore.fishing}]]]]
+                                         :offerable-id :offer/fishing-boats.job}]]]]
          [block {:label "Deed"}
           (if deed
             [:div {:tw "bg-#c4ad97 text-#592510"}

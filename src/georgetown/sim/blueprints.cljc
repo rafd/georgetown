@@ -294,6 +294,42 @@
             [:effect.direction/from-actor :resource/money :var/job-rate]
             [:effect.direction/to-self :resource/food 12]]}]}
 
+        {:blueprint/id :improvement.type/fishing-boats
+         :blueprint/label "Fishing Boats"
+         :blueprint/icon "⛵"
+         :blueprint/description "Catches wild fish; the catch follows the local fish run"
+         :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/water}
+         :blueprint/price 7500
+         :blueprint/stocks [{:stock/resource :resource/food
+                            :stock/role :stock.role/output
+                            :stock/decay 0.05}]
+         :blueprint/offerables
+         [{:offerable/id :offer/fishing-boats.job
+           :offerable/label "Job"
+           :offerable/icon "💼"
+           :offerable/activity-weights {:citizen/preference.spiritual-activity 0.2
+                                        :citizen/preference.social-activity 0.1
+                                        :citizen/preference.physical-activity 0.6
+                                        :citizen/preference.intellectual-activity 0.1}
+           :offerable/capacity 2
+           :offerable/time-shifts #{:time-shift/morning
+                                    :time-shift/afternoon}
+           :offerable/environment :environment/open-water
+           :offerable/skill-productivity-weights {:citizen/skill.intellect 0.2
+                                                  :citizen/skill.fitness 0.7
+                                                  :citizen/skill.social 0.1}
+           :offerable/var [{:var/id :var/job-rate
+                            :var/label "Job Rate"
+                            :var/unit [:/ :resource/money :resource/time]}]
+           :offerable/effects
+           [[:effect.direction/from-citizen :resource/time 1]
+            [:effect.direction/to-citizen :resource/money :var/job-rate]
+            [:effect.direction/to-citizen :citizen/physical-stress 0.06]
+            [:effect.direction/to-citizen :citizen/mental-stress 0.01]
+            [:effect.direction/from-actor :resource/money :var/job-rate]
+            [:effect.direction/to-self :resource/food 30]]}]}
+
         {:blueprint/id :improvement.type/food-market
          :blueprint/label "Food Market"
          :blueprint/icon "🛒"

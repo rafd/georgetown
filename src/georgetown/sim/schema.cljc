@@ -183,7 +183,10 @@
     :lot/elevation {:dat/type :db.type/float
                     :dat/spec [:double {:min 0 :max 1}]}
     :lot/moisture {:dat/type :db.type/float
-                   :dat/spec [:double {:min 0 :max 1}]}}
+                   :dat/spec [:double {:min 0 :max 1}]}
+    ;; noise, uniform over the island; factors read it with their own rotation
+    :lot/seed {:dat/type :db.type/float
+               :dat/spec [:double {:min 0 :max 1}]}}
 
    :entity/deed
    {:deed/id {:dat/type :db.type/uuid

@@ -171,9 +171,42 @@
 
 #_(latitude 1234)
 
+(defn rank-normalize
+  "values -> uniform 0..1 by rank (lowest 0.0, highest 1.0)"
+  [values]
+  (let [rank-of (->> values
+                     (map-indexed vector)
+                     (sort-by second)
+                     (map-indexed (fn [rank [index _value]]
+                                    [index rank]))
+                     (into {}))
+        last-rank (max 1 (dec (count values)))]
+    (->> (range (count values))
+         (mapv (fn [index]
+                 (/ (rank-of index) (double last-rank)))))))
+
+#_(rank-normalize [0.4 0.1 0.9 0.5])
+
+(defn lot-seeds
+  "0..1 per lot, low-frequency noise; spread to uniform so it can be used as a phase"
+  [seed]
+  (let [grid (noise/grid {:width island-size
+                          :height island-size
+                          :scale 0.08
+                          :bands 1001
+                          ;; offset seed, so not correlated with elevation
+                          :seed (+ seed 7919)})
+        normalized (rank-normalize (vec (apply concat grid)))]
+    (->> normalized
+         (partition island-size)
+         (mapv vec))))
+
+#_(lot-seeds 1234)
+
 (defn lot-properties [seed]
   (let [e (elevation seed)]
     {::elevation e
      ::wind :TODO
      ::temperature :todo
-     ::moisture (moisture e)}))
+     ::moisture (moisture e)
+     ::seed (lot-seeds seed)}))

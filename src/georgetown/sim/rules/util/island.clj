@@ -41,17 +41,19 @@
   [island-db]
   (environment/island-sites
     {:island/latitude (latitude island-db)}
-    (->> (d/q '[:find ?lot-id ?x ?y ?elevation ?moisture
+    (->> (d/q '[:find ?lot-id ?x ?y ?elevation ?moisture ?seed
                 :where
                 [?lot :lot/id ?lot-id]
                 [?lot :lot/x ?x]
                 [?lot :lot/y ?y]
                 [?lot :lot/elevation ?elevation]
-                [?lot :lot/moisture ?moisture]]
+                [?lot :lot/moisture ?moisture]
+                [?lot :lot/seed ?seed]]
               island-db)
-         (map (fn [[lot-id x y elevation moisture]]
+         (map (fn [[lot-id x y elevation moisture seed]]
                 {:lot/id lot-id
                  :lot/x x
                  :lot/y y
                  :lot/elevation elevation
-                 :lot/moisture moisture})))))
+                 :lot/moisture moisture
+                 :lot/seed seed})))))

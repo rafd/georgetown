@@ -46,7 +46,8 @@
          :lot/x x
          :lot/y y
          :lot/elevation (get-in properties [::terrain/elevation x y])
-         :lot/moisture (get-in properties [::terrain/moisture x y])}))})
+         :lot/moisture (get-in properties [::terrain/moisture x y])
+         :lot/seed (get-in properties [::terrain/seed x y])}))})
   ([] (generate (rand-int 5000))))
 
 (defn wild-improvement-type

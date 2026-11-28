@@ -25,10 +25,10 @@
    :factor/wild "Wild food"
    ;; today's warmth vs the warmest time of year, with a floor (winter hunting, roots and nuts)
    :factor/season "Season"
-   ;; fishing needs water next to land
+   ;; shore fishing needs water next to land
    :factor/shore "Shore"
-   ;; lot mean temperature; warmer water is richer
-   :factor/warmth "Warmth"})
+   ;; yearly peak of wild fish, on a day set by the lot seed
+   :factor/fish-run "Fish run"})
 
 (defn skill-productivity [citizen weights]
   (if (seq weights)

@@ -100,7 +100,7 @@
        ;; lot climate + terrain scale produced goods; absent = skill only
        ;; value is the dispatch key of environment/environment-factors (the factor model),
        ;; so jobs on the same lot can react differently (crops vs wild gathering, crop types)
-       [:offerable/environment {:optional true} [:enum :environment/crops :environment/wild :environment/wild-water]]
+       [:offerable/environment {:optional true} [:enum :environment/crops :environment/wild :environment/wild-water :environment/open-water]]
        ;; jobs have weights per skill
        ;; when combined with the skills of a specific citizen, they determine the productivity
        ;; also affect the rate at which citizen skills are improved (along with citizen talent for that skill)

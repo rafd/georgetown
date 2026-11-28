@@ -83,7 +83,8 @@
      :site/water? (biome/water? elevation)
      :site/slope (slope lot neighbour-lots)
      :site/coastal? (coastal? neighbour-lots)
-     :site/shore? (shore? lot neighbour-lots)}))
+     :site/shore? (shore? lot neighbour-lots)
+     :site/seed (:lot/seed lot)}))
 
 ;; sites do not change during play (only latitude + lot terrain);
 ;; opportunity to cache
@@ -257,24 +258,45 @@
   [[:factor/wild (wild-yield site)]
    [:factor/season (wild-season-factor site day)]])
 
-;; shore fishing: shellfish and fish; warm water is richer,
-;; but cold seas still feed (water temperature swings less than land)
+;; lot seed
 
-;; degrees C (of the lot) -> factor
-(def wild-water-warmth-curve
-  [[-5 0.3] [25 1.0]])
+;; a phase on a circle, so mod has no seam;
+;; to use as a magnitude, read via cosine (rotation 0.5 = anti-correlated)
+(defn rotate-seed [seed turns]
+  (mod (+ seed turns) 1.0))
 
-(def wild-water-minimum-season-factor 0.6)
+;; wild fishing: fish runs (spawning, migration) peak once a year,
+;; on a day set by the lot seed (neighbours peak at similar times)
 
-(defn wild-water-season-factor [site day]
-  (max wild-water-minimum-season-factor
-       (wild-season-factor site day)))
+(def fish-run-rotation 0.0)
 
+;; higher = shorter peak
+(def fish-run-sharpness 3)
+
+;; absolute latitude -> off-season share of peak; tropical seas change little
+(def fish-run-floor-curve
+  [[0 0.4] [45 0.1]])
+
+(defn fish-run-peak-day [seed]
+  (* (rotate-seed seed fish-run-rotation) time/days-per-year))
+
+(defn fish-run-factor [{:site/keys [seed latitude]} day]
+  (let [floor (piecewise-linear fish-run-floor-curve (abs latitude))
+        angle (/ (* 2 Math/PI (- day (fish-run-peak-day seed)))
+                 time/days-per-year)
+        shape (Math/pow (/ (+ 1 (Math/cos angle)) 2) fish-run-sharpness)]
+    (+ floor (* (- 1 floor) shape))))
+
+;; shore fishing (citizens): shellfish and fish near land
 (defmethod environment-factors :environment/wild-water
-  [_ {:site/keys [shore? mean-temperature] :as site} day]
+  [_ {:site/keys [shore?] :as site} day]
   [[:factor/shore (if shore? 1.0 0.0)]
-   [:factor/warmth (piecewise-linear wild-water-warmth-curve mean-temperature)]
-   [:factor/season (wild-water-season-factor site day)]])
+   [:factor/fish-run (fish-run-factor site day)]])
+
+;; boats: any water
+(defmethod environment-factors :environment/open-water
+  [_ site day]
+  [[:factor/fish-run (fish-run-factor site day)]])
 
 (rcf/tests
   "lot-distance"
@@ -301,11 +323,12 @@
      (:site/shore? (sites 2))])
   := [true false true 1.0 non-alluvial-factor true false]
 
-  "wild-water: only shore water, warmer is richer"
+  "wild-water: only shore water"
   (let [lot-site (fn [elevation neighbour-elevation]
                    (site {:site/latitude 10.0
                           :site/lot {:lot/elevation elevation
-                                     :lot/moisture 1.0}
+                                     :lot/moisture 1.0
+                                     :lot/seed 0.5}
                           :site/neighbour-lots [{:lot/elevation neighbour-elevation
                                                  :lot/moisture 1.0}]}))]
     [(annual-mean-factor :environment/wild-water (lot-site 0.0 0.0))
@@ -345,14 +368,47 @@
      (wild-season-factor site 20)])
   := [1.0 wild-minimum-season-factor]
 
+  "fish run: full at the peak day, floor half a year later"
+  (let [site {:site/seed 0.5
+              :site/latitude 45.0}
+        peak-day (fish-run-peak-day 0.5)]
+    [(fish-run-factor site peak-day)
+     (fish-run-factor site (+ peak-day (/ time/days-per-year 2)))])
+  := [1.0 0.1]
+
+  "fish run: different seeds peak on different days"
+  (let [peak-factor (fn [seed day]
+                      (fish-run-factor {:site/seed seed
+                                        :site/latitude 45.0}
+                                       day))]
+    (> (peak-factor 0.1 (fish-run-peak-day 0.1))
+       (peak-factor 0.6 (fish-run-peak-day 0.1))))
+  := true
+
+  "fish run: tropical seas change less"
+  (let [trough-factor (fn [latitude]
+                        (fish-run-factor {:site/seed 0.0
+                                          :site/latitude latitude}
+                                         (/ time/days-per-year 2)))]
+    (> (trough-factor 0.0) (trough-factor -40.0)))
+  := true
+
+  "rotate-seed wraps"
+  (rotate-seed 0.75 0.5) := 0.25
+
   "factors are at most 1.0"
-  (->> (for [environment [:environment/crops :environment/wild]
+  (->> (for [environment [:environment/crops
+                          :environment/wild
+                          :environment/wild-water
+                          :environment/open-water]
              latitude [-60 -30 0 30 60]
              moisture [0.0 0.3 1.0]
-             elevation [0.01 0.3 0.8]
+             elevation [0.0 0.01 0.3 0.8]
+             seed [0.0 0.3 0.99]
              day (range 0 365 30)
              :let [lot {:lot/elevation elevation
-                        :lot/moisture moisture}]]
+                        :lot/moisture moisture
+                        :lot/seed seed}]]
          (environment-factors environment
                               (site {:site/latitude latitude
                                      :site/lot lot

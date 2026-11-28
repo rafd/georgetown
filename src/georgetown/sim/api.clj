@@ -23,7 +23,8 @@
                        {:island/lots [:lot/x
                                       :lot/y
                                       :lot/elevation
-                                      :lot/moisture]}
+                                      :lot/moisture
+                                      :lot/seed]}
                        {:island/actors [:actor/id
                                         :actor/bankrupt?
                                         {:user/_actors [:user/id]}]}]))}
