@@ -37,8 +37,8 @@
     :island/citizens (repeatedly 5 (fn [] (citizen/random ::schema/generator-immigrant)))
     :island/lots
     (let [properties (terrain/lot-properties seed)]
-      (for [x (range 20)
-            y (range 20)]
+      (for [x (range terrain/island-size)
+            y (range terrain/island-size)]
         {:lot/id (uuid/random)
          :lot/x x
          :lot/y y

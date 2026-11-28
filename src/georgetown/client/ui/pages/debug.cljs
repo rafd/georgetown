@@ -11,8 +11,7 @@
   (when-let [island @state/island]
     (let [lots (:island/lots island)
           tile-size 1]
-      [:div {:style {:padding (str (* 2 tile-size) "rem")
-                     :background-color (biome/color (:island/latitude island)
+      [:div {:style {:background-color (biome/color (:island/latitude island)
                                                     {:lot/x 0
                                                      :lot/y 1
                                                      :lot/elevation 0.0

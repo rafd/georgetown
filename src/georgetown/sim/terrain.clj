@@ -114,16 +114,18 @@
     (fn [x]
       (+ (* m x) b))))
 
-(defn elevation [seed]
-  (let [initial (noise/grid {:width 20 :height 20
+(def island-size 22)
+
+(defn interior-elevation [size seed]
+  (let [initial (noise/grid {:width size :height size
                              :scale 0.1 :seed seed :bands 10})
-        gaussified (for [x (range 20)
-                         y (range 20)]
+        gaussified (for [x (range size)
+                         y (range size)]
                      (* ;; power, for steeper terrain
                         (Math/pow (get-in initial [x y]) 4)
                         ;; reduce height at edges (0.5 => 30% at edges)
-                        (gaussian (/ x 19) 0.5)
-                        (gaussian (/ y 19) 0.5)))
+                        (gaussian (/ x (dec size)) 0.5)
+                        (gaussian (/ y (dec size)) 0.5)))
         rescale (make-interpolator
                   [(apply min gaussified)
                    (apply max gaussified)]
@@ -136,10 +138,26 @@
                    (mapv rescale)
                    (mapv threshold-water))]
     (vec
-      (for [x (range 20)]
+      (for [x (range size)]
         (vec
-          (for [y (range 20)]
-            (get final (+ (* x 20) y))))))))
+          (for [y (range size)]
+            (get final (+ (* x size) y))))))))
+
+(defn elevation
+  "outer ring is always water"
+  [seed]
+  (let [interior (interior-elevation (- island-size 2) seed)
+        last-index (dec island-size)]
+    (vec
+      (for [x (range island-size)]
+        (vec
+          (for [y (range island-size)]
+            (if (or (zero? x)
+                    (zero? y)
+                    (= last-index x)
+                    (= last-index y))
+              0.0
+              (get-in interior [(dec x) (dec y)]))))))))
 
 #_(elevation (rand-int 5000))
 

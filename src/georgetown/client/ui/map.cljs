@@ -81,8 +81,8 @@
                          (:citizen/idle? position) 0.4
                          :else 1)
               :transform (str "translate("
-                              (* tile-size (+ 1 (or x 0) dx)) "em, "
-                              (* tile-size (+ 1 (or y 0) dy)) "em)")
+                              (* tile-size (+ (or x 0) dx)) "em, "
+                              (* tile-size (+ (or y 0) dy)) "em)")
               :transition (str "transform " citizen-move-seconds "s ease-in-out, opacity 0.5s")}}]))
 
 (defn citizens-layer
@@ -109,8 +109,8 @@
                    (let [[dx dy] (jitter {:citizen-id citizen-id
                                           :lot-id (:visit/lot-id visit)
                                           :visit-start-epoch (:visit/start-epoch visit)})]
-                     [(+ 1 x dx)
-                      (+ 1 y dy)])))))))
+                     [(+ x dx)
+                      (+ y dy)])))))))
 
 (defn citizen-path-layer
   [{:keys [island citizen-id lot-count-width lot-count-height]}]
@@ -120,7 +120,7 @@
       [:svg {:tw "absolute inset-0 pointer-events-none z-10"
              :width "100%"
              :height "100%"
-             :viewBox (str "0 0 " (+ 2 lot-count-width) " " (+ 2 lot-count-height))}
+             :viewBox (str "0 0 " lot-count-width " " lot-count-height)}
        (doall
          (for [[index [[x1 y1] [x2 y2]]] (->> points
                                               (partition 2 1)
@@ -249,9 +249,7 @@
 
         [:div.scrollable-map {:tw "overflow-auto h-full w-full z-10"}
          [:div.lots {:tw "relative"
-                     :style {:padding (str tile-size "em")
-                             :box-sizing "content-box"
-                             :width (str (* lot-count-width tile-size) "em")
+                     :style {:width (str (* lot-count-width tile-size) "em")
                              :height (str (* lot-count-height tile-size) "em")}}
           [:div.title {:tw "absolute bottom-0 left-0 text-blue-800 px-1"}
            [version-view]]

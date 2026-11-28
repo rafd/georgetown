@@ -29,6 +29,10 @@
                                            (->> (:island/lots island)
                                                 (map (juxt :lot/x :lot/y)))
                                            (:island/lots island))
+                               size (->> (:island/lots island)
+                                         (map :lot/x)
+                                         (reduce max 0)
+                                         inc)
                                water-color (biome/color (:island/latitude island)
                                                         {:lot/x 0
                                                          :lot/y 1
@@ -40,11 +44,11 @@
                                             :scale 10
                                             :width 380
                                             :height 250})
-                               x-offset -10
-                               y-offset -10]
-                           (doseq [x (range 20)
-                                   y (range 20)
-                                   :let [lot (lots-by-xy [(- 19 x) y])
+                               x-offset (- (/ size 2))
+                               y-offset (- (/ size 2))]
+                           (doseq [x (range size)
+                                   y (range size)
+                                   :let [lot (lots-by-xy [(- (dec size) x) y])
                                          h (+ 1 (* 3 (:lot/elevation lot))
                                               (if (= :biome/water (biome/lot (:island/latitude island) lot))
                                                 0
@@ -79,12 +83,12 @@
                                      :left (+ x x-offset)
                                      :right (+ y y-offset)}))))
                            ;; front water
-                           (doseq [[left right] [[20 0] [20 20] [0 20]]]
+                           (doseq [[left right] [[size 0] [size size] [0 size]]]
                              (.addChild
                               canvas
                               (js/isometric.IsometricRectangle.
-                               #js {:height 20
-                                    :width 20
+                               #js {:height size
+                                    :width size
                                     :planeView js/isometric.PlaneView.TOP
                                     :fillColor water-color
                                     :strokeWidth 0
