@@ -58,5 +58,5 @@
 
 (defn travel-stress
   [from-lot to-lot]
-  (* constants/travel-stress-per-lot
-     (environment/lot-distance from-lot to-lot)))
+  (* constants/travel-stress-per-squared-lot
+     (environment/lot-distance-squared from-lot to-lot)))

@@ -38,15 +38,21 @@
        (keep (fn [[delta-x delta-y]]
                (get lots-by-position [(+ x delta-x) (+ y delta-y)])))))
 
-(defn lot-distance
-  "Manhattan distance; 0 when either lot is unknown"
+(defn lot-distance-squared
+  "0 when either lot is unknown"
   [from to]
   (if (and from
            to)
-    ;; abs, not Math/abs: untyped Math/abs is a reflective call, hot in allocation
-    (+ (abs (- (:lot/x from) (:lot/x to)))
-       (abs (- (:lot/y from) (:lot/y to))))
+    (let [delta-x (- (:lot/x from) (:lot/x to))
+          delta-y (- (:lot/y from) (:lot/y to))]
+      (+ (* delta-x delta-x)
+         (* delta-y delta-y)))
     0))
+
+(defn lot-distance
+  "straight-line distance; 0 when either lot is unknown"
+  [from to]
+  (Math/sqrt (lot-distance-squared from to)))
 
 (defn slope
   "max elevation difference to a neighbour lot (1.0 = 4000 m)"
@@ -334,8 +340,9 @@
 
 (rcf/tests
   "lot-distance"
-  (lot-distance {:lot/x 1 :lot/y 2} {:lot/x 4 :lot/y 0}) := 5
-  (lot-distance nil {:lot/x 4 :lot/y 0}) := 0
+  (lot-distance {:lot/x 1 :lot/y 2} {:lot/x 4 :lot/y 6}) := 5.0
+  (lot-distance nil {:lot/x 4 :lot/y 0}) := 0.0
+  (lot-distance-squared {:lot/x 1 :lot/y 2} {:lot/x 4 :lot/y 0}) := 13
 
   "piecewise-linear"
   (piecewise-linear crop-temperature-curve 0) := 0.0

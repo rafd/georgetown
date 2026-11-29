@@ -544,8 +544,8 @@
                                      :offer/id :far
                                      :offer/amount 50
                                      :allocate/wage 50
-                                     :offer/lot {:lot/x 10
-                                                 :lot/y 10})
+                                     :offer/lot {:lot/x 8
+                                                 :lot/y 0})
                                    (assoc job-offer
                                      :offer/id :near
                                      :offer/lot {:lot/x 1
