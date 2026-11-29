@@ -47,6 +47,17 @@
        (reduce + 0.0)
        long))
 
+;; convex, so relief matters more when stress is high (emigration risk is perceived-stress^4)
+(defn stress-cost
+  [preference stress]
+  (* (- 1 preference)
+     (+ stress (* stress stress))))
+
+(defn stress-marginal-cost
+  [preference stress]
+  (* (- 1 preference)
+     (+ 1 (* 2 stress))))
+
 (defn citizen-offer-joy
   "Joy a citizen expects from spending the current shift on an offer
   (nil = idle, which at night means going unhoused: :idle-stress).
@@ -90,25 +101,25 @@
                                                 (get citizen (blueprints/skill->talent skill))
                                                 (- 1 (get citizen skill)))))
                                       (reduce + 0.0)))
-        ;; stress-averse citizens value the stress change that will actually occur (after clamp01)
+        ;; not clamped at 1 (the sim clamps), so stress added at max stress still costs
         stress-relief-term (->> {:citizen/physical-stress :citizen/preference.physical-stress
                                  :citizen/mental-stress :citizen/preference.mental-stress}
-                                (map (fn [[stress-key preference]]
-                                       (let [stress (get citizen stress-key)
+                                (map (fn [[stress-key preference-key]]
+                                       (let [preference (get citizen preference-key)
+                                             stress (get citizen stress-key)
                                              effect (+ anticipated-stress
                                                        (if offer
                                                          (effect-sum offer :effect.direction/to-citizen stress-key)
                                                          0.0))
-                                             change (-> effect
-                                                        (max (- stress))
-                                                        (min (- 1 stress)))]
-                                         (* (- 1 (get citizen preference))
-                                            (- change)))))
+                                             stress-after-unclamped (max 0.0 (+ stress effect))]
+                                         (- (stress-cost preference stress)
+                                            (stress-cost preference stress-after-unclamped)))))
                                 (reduce + 0.0))
-        ;; not clamped like stress-relief-term, so travel still counts at stress 0 or 1;
+        ;; separate from stress-relief-term, so travel still counts when relief takes stress to 0;
         ;; otherwise all equal offers tie and citizens swap lots at random
-        travel-term (* (- 1 (:citizen/preference.physical-stress citizen))
-                       (- travel-stress))]
+        travel-term (- (* (stress-marginal-cost (:citizen/preference.physical-stress citizen)
+                                                (:citizen/physical-stress citizen))
+                          travel-stress))]
     (max 0.0
          (+ (* constants/joy-weight-security security-term)
             (* constants/joy-weight-activity activity-term)
@@ -367,6 +378,42 @@
                          :actor-budgets {:actor-1 20}})
     := {:b :job
         :a :farm})
+
+  "citizen-offer-joy: stress cost is convex"
+  (let [citizen (fn [physical-stress preference]
+                  {:citizen/stocks {:resource/money {:stock/amount 100.0}}
+                   :citizen/preference.security 0.5
+                   :citizen/preference.self-improvement 0.0
+                   :citizen/preference.physical-stress preference
+                   :citizen/preference.mental-stress 0.5
+                   :citizen/physical-stress physical-stress
+                   :citizen/mental-stress 0.5})
+        ;; :offer/park.leisure has no skill weights
+        offer {:offer/type :offer/park.leisure}
+        context-with-physical-effect (fn [physical-effect]
+                                       {:food-price 5.0
+                                        :shelter-price 5.0
+                                        :effect-sum (fn [_offer direction resource]
+                                                      (if (and (= :effect.direction/to-citizen direction)
+                                                               (= :citizen/physical-stress resource))
+                                                        physical-effect
+                                                        0.0))})
+        joy-change (fn [physical-stress preference from-effect to-effect]
+                     (- (citizen-offer-joy (citizen physical-stress preference) offer (context-with-physical-effect to-effect))
+                        (citizen-offer-joy (citizen physical-stress preference) offer (context-with-physical-effect from-effect))))]
+
+    "relief has more value at high stress"
+    (> (joy-change 0.9 0.5 0.0 -0.1)
+       (joy-change 0.2 0.5 0.0 -0.1))
+    := true
+
+    "added stress still costs at max stress"
+    (neg? (joy-change 1.0 0.5 0.0 0.06))
+    := true
+
+    "full tolerance ignores stress"
+    (joy-change 0.9 1.0 0.0 -0.1)
+    := 0.0)
 
   "allocate-shift"
   (let [base-citizen {:citizen/stocks {:resource/money {:stock/amount 100.0}}

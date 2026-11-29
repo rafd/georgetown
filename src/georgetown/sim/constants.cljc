@@ -28,7 +28,7 @@
 (def joy-weight-security 2.0)
 (def joy-weight-activity 0.25)
 (def joy-weight-self-improvement 1.0)
-(def joy-weight-stress 2.0)
+(def joy-weight-stress 1.0)
 ;; citizens with fewer days of savings than this count as job seekers (stats only)
 (def job-seeker-days 30.0)
 
