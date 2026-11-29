@@ -4,6 +4,7 @@
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.citizen :as citizen]
     [georgetown.sim.constants :as constants]
+    [georgetown.sim.environment :as environment]
     [georgetown.sim.production :as production]
     [georgetown.sim.rules.engine :as tr]
     [georgetown.sim.rules.util.island :as island]
@@ -42,26 +43,69 @@
       :effect.direction/to-actor
       [:actor target produced-amount]
 
+      ;; a harvest takes from a wild stock what it yields
       :effect.direction/from-self
-      [:improvement target (- amount)]
+      [:improvement target (- produced-amount)]
 
       :effect.direction/to-self
       [:improvement target produced-amount])))
+
+(defn improvement-stock-amount
+  [improvement resource]
+  (or (->> (:improvement/stocks improvement)
+           (some (fn [stock]
+                   (when (= resource (:stock/resource stock))
+                     (:stock/amount stock)))))
+      0.0))
+
+(defn wild-stock-amount
+  [improvement]
+  (when-let [resource (first (blueprints/regrowing-stock-resources (:improvement/type improvement)))]
+    (improvement-stock-amount improvement resource)))
+
+(defn improvement-worker-count
+  [improvement]
+  (->> (:improvement/offers improvement)
+       (mapcat :citizen/_offer)
+       count))
+
+(defn wild-harvest-limit
+  "highest productivity factor at which all of the improvement's workers together take no more than its wild stock;
+   nil when the offer takes no wild stock"
+  [improvement offer]
+  (let [base-take (->> (blueprints/regrowing-stock-resources (:improvement/type improvement))
+                       (map (fn [resource]
+                              (blueprints/effect-sum offer :effect.direction/from-self resource)))
+                       (reduce + 0))
+        worker-count (improvement-worker-count improvement)]
+    (when (and (pos? base-take)
+               (pos? worker-count))
+      (/ (wild-stock-amount improvement)
+         (* worker-count base-take)))))
 
 (defn stock-changes
   "[holder stocks-attr resource amount offer-type] per changed stock"
   [island-db sites citizen-eid actor-eid lot-eid improvement-eid offer-eid]
   (let [offer (d/entity island-db offer-eid)
         offerable (blueprints/offerables (:offer/type offer))
-        productivity-factor (production/output-factor
-                              (cond->
-                                {:production/offerable offerable
-                                 :production/skill (production/skill-productivity
-                                                     (d/entity island-db citizen-eid)
-                                                     (:offerable/skill-productivity-weights offerable))}
-                                (:offerable/environment offerable)
-                                (assoc :production/site (sites (:lot/id (d/entity island-db lot-eid)))
-                                       :production/day (time/epoch->day-of-year (island/epoch island-db)))))
+        improvement (d/entity island-db improvement-eid)
+        site (sites (:lot/id (d/entity island-db lot-eid)))
+        output-factor (production/output-factor
+                        (cond->
+                          {:production/offerable offerable
+                           :production/skill (production/skill-productivity
+                                               (d/entity island-db citizen-eid)
+                                               (:offerable/skill-productivity-weights offerable))
+                           :production/stock (production/wild-stock-harvest-factor
+                                               {:improvement-type (:improvement/type improvement)
+                                                :stock-amount (or (wild-stock-amount improvement) 0.0)
+                                                :site site})}
+                          (:offerable/environment offerable)
+                          (assoc :production/site site
+                                 :production/day (time/epoch->day-of-year (island/epoch island-db)))))
+        productivity-factor (if-let [limit (wild-harvest-limit improvement offer)]
+                              (min output-factor limit)
+                              output-factor)
         holders {:citizen [citizen-eid :citizen/stocks]
                  :actor [actor-eid :actor/stocks]
                  :improvement [improvement-eid :improvement/stocks]}]
@@ -111,6 +155,47 @@
   [(decaying-stocks $) [[?improvement ?resource ?delta] ...]]
   :then
   (stocks/add ?improvement :improvement/stocks ?resource ?delta :flow/decay))
+
+(defn seasonal-stock-changes
+  "[improvement resource delta] per wild stock not at its seasonal capacity"
+  [island-db]
+  (let [sites (island/sites island-db)
+        day (time/epoch->day-of-year (island/epoch island-db))]
+    (->> (d/q '[:find ?improvement ?improvement-type ?lot-id
+                :in $ [?improvement-type ...]
+                :where
+                [?improvement :improvement/type ?improvement-type]
+                [?lot :lot/improvement ?improvement]
+                [?lot :lot/id ?lot-id]]
+              island-db
+              blueprints/regrowing-improvement-types)
+         (mapcat (fn [[improvement improvement-type lot-id]]
+                   (let [improvement-entity (d/entity island-db improvement)]
+                     (->> (blueprints/regrowing-stock-resources improvement-type)
+                          (map (fn [resource]
+                                 [improvement
+                                  resource
+                                  (environment/wild-stock-change
+                                    {:environment (blueprints/improvement-environment improvement-type)
+                                     :site (sites lot-id)
+                                     :day day
+                                     :rate (blueprints/stock-regrowth improvement-type resource)
+                                     :amount (improvement-stock-amount improvement-entity resource)})]))))))
+         (remove (fn [[_improvement _resource delta]]
+                   (zero? delta))))))
+
+(defn seasonal-stock-flow [delta]
+  (if (pos? delta)
+    :flow/regrowth
+    :flow/decay))
+
+(tr/defrule wild-stock-seasons
+  "Wild stocks move toward their seasonal capacity: they regrow in season and die back off-season"
+  :what
+  [?island :island/id _]
+  [(seasonal-stock-changes $) [[?improvement ?resource ?delta] ...]]
+  :then
+  (stocks/add ?improvement :improvement/stocks ?resource ?delta (seasonal-stock-flow ?delta)))
 
 (tr/defrule citizen-food-decay
   "Citizen food spoils slowly"

@@ -3,6 +3,7 @@
     [datascript.core :as d]
     [hyperfiddle.rcf :as rcf]
     [georgetown.sim.blueprints :as blueprints]
+    [georgetown.sim.production :as production]
     [georgetown.sim.rules.util.island :as island]
     [georgetown.sim.schema :as schema]))
 
@@ -164,6 +165,32 @@
                        :wild-lot/owner-id owner-id}]))
        (into {})))
 
+(defn wild-yield-factors
+  "improvement id -> expected yield factor (site richness x stock harvest factor, without skill), for wild improvements"
+  [island-db]
+  (let [sites (island/sites island-db)]
+    (->> (d/q '[:find ?improvement ?improvement-id ?improvement-type ?lot-id
+                :in $ [?improvement-type ...]
+                :where
+                [?improvement :improvement/type ?improvement-type]
+                [?improvement :improvement/id ?improvement-id]
+                [?lot :lot/improvement ?improvement]
+                [?lot :lot/id ?lot-id]]
+              island-db
+              blueprints/regrowing-improvement-types)
+         (map (fn [[improvement improvement-id improvement-type lot-id]]
+                (let [resource (first (blueprints/regrowing-stock-resources improvement-type))
+                      stock-amount (or (->> (:improvement/stocks (d/entity island-db improvement))
+                                            (some (fn [stock]
+                                                    (when (= resource (:stock/resource stock))
+                                                      (:stock/amount stock)))))
+                                       0.0)]
+                  [improvement-id
+                   (production/expected-wild-yield-factor {:improvement-type improvement-type
+                                                           :stock-amount stock-amount
+                                                           :site (sites lot-id)})])))
+         (into {}))))
+
 (defn world-value
   [island-db world-key improvements]
   (case world-key
@@ -179,6 +206,7 @@
     :world/utilizations (utilizations island-db)
     :world/free-lots (free-lots island-db)
     :world/wild-lots (wild-lots island-db)
+    :world/wild-yield-factors (wild-yield-factors island-db)
     :world/food-market-stats (island/market-stats island-db :resource/food)
     :world/shelter-market-stats (island/market-stats island-db :resource/shelter)))
 
@@ -224,6 +252,10 @@
                (when (= :effect.direction/from-self direction)
                  resource)))
        distinct
+       ;; wild stocks do not limit uses; the harvest shrinks with the stock instead
+       (remove (fn [resource]
+                 (blueprints/stock-regrowth (:blueprint/id (blueprints/offerable-id->blueprint (:offer/type offer)))
+                                            resource)))
        (map (fn [resource]
               (Math/floor
                 (/ (improvement-stock-amount world (:offer/improvement-id offer) resource)

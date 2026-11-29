@@ -58,8 +58,10 @@
         income (effect-sum offer :effect.direction/to-citizen :resource/money)
         money-cost (effect-sum offer :effect.direction/from-citizen :resource/money)
         savings-after (max 0.0 (+ (citizen/money citizen) (- income money-cost)))
+        ;; wild offers carry their expected yield (allocation/with-wild-value)
         food-after (+ (citizen/food citizen)
-                      (effect-sum offer :effect.direction/to-citizen :resource/food))
+                      (* (or (:allocate/food-factor offer) 1.0)
+                         (effect-sum offer :effect.direction/to-citizen :resource/food)))
         anticipated-stress (+ (if offer 0.0 (or idle-stress 0.0))
                               (if (and (< food-after 1)
                                        (< savings-after (or food-price 0.0)))
@@ -146,10 +148,14 @@
 ;; everyone on its lot plus some spare, which keeps the solver's pair count small
 (def nearest-offer-spare-count 4)
 
+;; wild groups are split into value buckets, and each bucket adds its own spares
+(def nearest-bucket-offer-spare-count 2)
+
 (defn offer-group-key [offer]
   [(:offer/type offer)
    (:offer/amount offer)
-   (:offer/owner-id offer)])
+   (:offer/owner-id offer)
+   (:allocate/value-bucket offer)])
 
 (defn nearest-group-offers
   [{:keys [group-offers lot citizens-on-lot]}]
@@ -157,9 +163,12 @@
                           (keep :allocate/capacity)
                           (reduce min ##Inf))
                      ##Inf)
+        spare-count (if (:allocate/value-bucket (first group-offers))
+                      nearest-bucket-offer-spare-count
+                      nearest-offer-spare-count)
         offer-count (if (= ##Inf capacity)
-                      nearest-offer-spare-count
-                      (+ nearest-offer-spare-count
+                      spare-count
+                      (+ spare-count
                          (long (Math/ceil (/ citizens-on-lot capacity)))))]
     (if (<= (count group-offers) offer-count)
       group-offers

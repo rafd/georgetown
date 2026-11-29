@@ -22,9 +22,40 @@
     (when (not= ##Inf effective)
       effective)))
 
+;; low, medium, high
+(def wild-value-bucket-count 3)
+
+(defn wild-value-bucket
+  "0 .. bucket-count - 1"
+  [yield-factor]
+  (-> (* yield-factor wild-value-bucket-count)
+      Math/floor
+      long
+      (max 0)
+      (min (dec wild-value-bucket-count))))
+
+(defn wild-value-bucket-factor
+  "the bucket's middle yield factor"
+  [bucket]
+  (/ (+ bucket 0.5)
+     wild-value-bucket-count))
+
+(defn with-wild-value
+  "Wild offers carry a coarse expected yield, so the allocator values a depleted lot less;
+  coarse, so that lots in a bucket still differ only by travel (see allocate/nearest-group-offers)"
+  [wild-yield-factors offer]
+  (if-let [yield-factor (get wild-yield-factors (:offer/improvement-id offer))]
+    (let [bucket (wild-value-bucket yield-factor)]
+      (assoc offer
+        :allocate/value-bucket bucket
+        :allocate/food-factor (wild-value-bucket-factor bucket)))
+    offer))
+
 (defn shift-time-offers
   [world]
-  (let [shift (:world/shift world)]
+  (let [shift (:world/shift world)
+        ;; get, not a keyword call: tests pass plain world maps without it
+        wild-yield-factors (get world :world/wild-yield-factors)]
     (->> (:world/offers world)
          (filter (fn [offer]
                    (and (= :offer.category/time (:offer/category offer))
@@ -35,6 +66,8 @@
                   :allocate/citizen-money-cost (blueprints/effect-sum offer :effect.direction/from-citizen :resource/money)
                   :allocate/wage (blueprints/effect-sum offer :effect.direction/from-actor :resource/money)
                   :allocate/capacity (offer-effective-capacity world offer))))
+         (map (fn [offer]
+                (with-wild-value wild-yield-factors offer)))
          (remove (fn [offer]
                    (and (some? (:allocate/capacity offer))
                         (zero? (:allocate/capacity offer))))))))
@@ -57,7 +90,7 @@
 
 (def allocation-world-keys
   #{:world/shift :world/offers :world/citizens-with-traits :world/actors :world/improvements
-    :world/food-market-stats :world/shelter-market-stats})
+    :world/food-market-stats :world/shelter-market-stats :world/wild-yield-factors})
 
 (defn allocation-inputs
   [world]

@@ -47,6 +47,11 @@
          :resource/label "work"
          :resource/unit-label "unit"
          :resource/description "Output of job time, scaled by productivity; services use it"}
+        {:resource/id :resource/wild-food
+         :resource/icon "🌿"
+         :resource/label "wild food"
+         :resource/unit-label "meal"
+         :resource/description "Food in the wild; foraging and fishing take it, it regrows by season"}
          ]
        (key-by :resource/id)))
 
@@ -82,6 +87,8 @@
       [:stock/resource Resource]
       [:stock/decay {:optional true} [:double {:min 0 :max 1}]]
       [:stock/capacity {:optional true} [:double {:min 0}]]
+      ;; per-tick share of the gap to the site's capacity that regrows (see environment/wild-stock-capacity)
+      [:stock/regrowth {:optional true} [:double {:min 0 :max 1}]]
       ;; food logistics moves an actor's food output -> storage -> input
       [:stock/role {:optional true} [:enum :stock.role/output :stock.role/storage :stock.role/input]]]]]
    [:blueprint/offerables

@@ -2,7 +2,10 @@
   (:require
     [dat.uuid :as uuid]))
 
-(defn money-stock [amount]
+(defn stock [resource amount]
   {:stock/id (uuid/random)
-   :stock/resource :resource/money
+   :stock/resource resource
    :stock/amount (double amount)})
+
+(defn money-stock [amount]
+  (stock :resource/money amount))

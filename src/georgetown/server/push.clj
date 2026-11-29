@@ -7,7 +7,17 @@
     [taoensso.telemere :as t]
     [georgetown.server.state :as s]
     [georgetown.server.db :as db-api]
-    [georgetown.server.events :as events]))
+    [georgetown.server.events :as events]
+    [georgetown.sim.blueprints :as blueprints]))
+
+(defn public-lot-stocks
+  "Only wild stocks are public"
+  [lot]
+  (if (contains? blueprints/regrowing-improvement-types (get-in lot [:lot/improvement :improvement/type]))
+    lot
+    (update lot :lot/improvement (fn [improvement]
+                                   (some-> improvement
+                                           (dissoc :improvement/stocks))))))
 
 (defn island-state
   [db island-id]
@@ -48,11 +58,16 @@
                         [:user/id]}]}]}
                    {:lot/improvement
                     [:improvement/id
-                     :improvement/type]}]}]) .
+                     :improvement/type
+                     {:improvement/stocks
+                      [:stock/resource
+                       :stock/amount]}]}]}]) .
           :in $ ?island-id
           :where
           [?island :island/id ?island-id]]
           island-id)
+    (update :island/lots (fn [lots]
+                           (mapv public-lot-stocks lots)))
     (assoc :island/events (events/recent-public-events db island-id))))
 
 (defn user-state

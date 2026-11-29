@@ -23,12 +23,14 @@
    :factor/alluvial "Alluvial"
    ;; wild food from heat x water (law of the minimum), less under warm wet canopy, plus fishing on the coast
    :factor/wild "Wild food"
-   ;; today's warmth vs the warmest time of year, with a floor (winter hunting, roots and nuts)
+   ;; wild stock seasonal capacity: today's warmth vs the warmest time of year, with a floor
    :factor/season "Season"
    ;; shore fishing needs water next to land
    :factor/shore "Shore"
-   ;; yearly peak of wild fish, on a day set by the lot seed
-   :factor/fish-run "Fish run"})
+   ;; wild stock seasonal capacity (shore) and boat catch: yearly peak of wild fish, on a day set by the lot seed
+   :factor/fish-run "Fish run"
+   ;; wild stock / the lot's yearly peak capacity
+   :factor/stock "Stock"})
 
 (defn skill-productivity [citizen weights]
   (if (seq weights)
@@ -49,13 +51,47 @@
 
 (defn output-factors
   "ordered [[factor-kw value] ...] that scale an offer's produced goods (not money);
-   skill is omitted when nil; site + day are needed only for offerables with an environment"
-  [{:production/keys [offerable skill site day]}]
+   skill and stock are omitted when nil; site + day are needed only for offerables with an environment"
+  [{:production/keys [offerable skill site day stock]}]
   (cond-> []
     skill
     (conj [:factor/skill skill])
     (:offerable/environment offerable)
-    (into (environment/environment-factors (:offerable/environment offerable) site day))))
+    (into (environment/environment-factors (:offerable/environment offerable) site day))
+    stock
+    (conj [:factor/stock stock])))
+
+(defn stock-fill [amount capacity]
+  (if (pos? capacity)
+    (-> (/ amount capacity)
+        (max 0.0)
+        (min 1.0))
+    0.0))
+
+;; higher = closer to linear; lower = full yield until the stock is nearly gone
+(def harvest-softness 0.3)
+
+(defn stock-harvest-factor
+  "saturating: 1.0 at full stock, 0.0 when empty"
+  [fill]
+  (/ (* fill (+ 1 harvest-softness))
+     (+ fill harvest-softness)))
+
+(defn wild-stock-harvest-factor
+  "nil for improvement types without a regrowing stock"
+  [{:keys [improvement-type stock-amount site]}]
+  (when (seq (blueprints/regrowing-stock-resources improvement-type))
+    (stock-harvest-factor
+      (stock-fill stock-amount
+                  (environment/wild-stock-capacity (blueprints/improvement-environment improvement-type) site)))))
+
+(defn expected-wild-yield-factor
+  "site richness x stock, without skill; nil for improvement types without a regrowing stock"
+  [{:keys [improvement-type site] :as params}]
+  (when-let [stock-factor (wild-stock-harvest-factor params)]
+    (* stock-factor
+       (environment/combined-factor
+         (environment/environment-factors (blueprints/improvement-environment improvement-type) site 0)))))
 
 (defn output-factor [params]
   (environment/combined-factor (output-factors params)))
@@ -118,6 +154,12 @@
      (= (:output/amount (first outputs))
         (* (:output/base-amount (first outputs)) factor))])
   := [true true [:resource/food] true]
+
+  "stock harvest factor: full at full stock, nothing when empty, above linear between"
+  [(stock-harvest-factor 1.0)
+   (stock-harvest-factor 0.0)
+   (> (stock-harvest-factor 0.5) 0.5)]
+  := [1.0 0.0 true]
 
   "offerable without environment: only skill"
   (output-factors {:production/offerable (blueprints/offerables :offer/fish-farm.job)

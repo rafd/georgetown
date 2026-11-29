@@ -112,7 +112,11 @@
                                  (filter :lot/improvement)
                                  (map (fn [lot]
                                         [(:improvement/id (:lot/improvement lot)) lot]))
-                                 (into {}))]
+                                 (into {}))
+        improvement-id->lot-improvement (->> improvement-id->lot
+                                             (map (fn [[improvement-id lot]]
+                                                    [improvement-id (:lot/improvement lot)]))
+                                             (into {}))]
     {:tick/epoch epoch
      :tick/offer-id->utilization (->> @offers
                                       (map (fn [offer]
@@ -122,7 +126,9 @@
                                   (map (fn [offer]
                                          [(:offer/id offer) (offer-yields improvement-id->lot offer)]))
                                        (into {}))
-     :tick/improvement-id->stocks (->> @improvements
+     ;; public lots carry only wild stocks; own improvements carry all of theirs
+     :tick/improvement-id->stocks (->> (concat (vals improvement-id->lot-improvement)
+                                               @improvements)
                                        (map (fn [improvement]
                                               [(:improvement/id improvement)
                                                (->> (:improvement/stocks improvement)

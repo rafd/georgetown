@@ -20,20 +20,23 @@
 
 (defn improvement-tx
   ;; offer-amounts: {offerable-id amount}
-  [{:keys [lot-id improvement-type offer-amounts]}]
+  [{:keys [lot-id improvement-type offer-amounts stocks]}]
   {:lot/id lot-id
    :lot/improvement
-   {:improvement/id (uuid/random)
-    :improvement/type improvement-type
-    ;; offers with vars start without an amount, ie. inactive
-    :improvement/offers
-    (->> (:blueprint/offerables (blueprints/blueprints improvement-type))
-         (mapv (fn [offerable]
-                 (let [amount (get offer-amounts (:offerable/id offerable))]
-                   (cond-> {:offer/id (uuid/random)
-                            :offer/type (:offerable/id offerable)}
-                     amount
-                     (assoc :offer/amount amount))))))}})
+   (cond->
+     {:improvement/id (uuid/random)
+      :improvement/type improvement-type
+      ;; offers with vars start without an amount, ie. inactive
+      :improvement/offers
+      (->> (:blueprint/offerables (blueprints/blueprints improvement-type))
+           (mapv (fn [offerable]
+                   (let [amount (get offer-amounts (:offerable/id offerable))]
+                     (cond-> {:offer/id (uuid/random)
+                              :offer/type (:offerable/id offerable)}
+                       amount
+                       (assoc :offer/amount amount))))))}
+     (seq stocks)
+     (assoc :improvement/stocks stocks))})
 
 (defn set-offer-amount-tx
   [offer-id amount]
@@ -89,7 +92,8 @@
 (defn clear-wild-txs
   "Wilderness and shore are free, so clearing them has no refund and no event"
   [improvement-id]
-  [[:db/retractEntity [:improvement/id improvement-id]]])
+  [(stocks/departure [:improvement/id improvement-id] :improvement/stocks :flow/cleared)
+   [:db/retractEntity [:improvement/id improvement-id]]])
 
 (defn borrow-txs
   [actor-id loan-count]

@@ -254,9 +254,8 @@
       wild-minimum-season-factor)))
 
 (defmethod environment-factors :environment/wild
-  [_ site day]
-  [[:factor/wild (wild-yield site)]
-   [:factor/season (wild-season-factor site day)]])
+  [_ site _day]
+  [[:factor/wild (wild-yield site)]])
 
 ;; lot seed
 
@@ -289,14 +288,49 @@
 
 ;; shore fishing (citizens): shellfish and fish near land
 (defmethod environment-factors :environment/wild-water
-  [_ {:site/keys [shore?] :as site} day]
-  [[:factor/shore (if shore? 1.0 0.0)]
-   [:factor/fish-run (fish-run-factor site day)]])
+  [_ {:site/keys [shore?]} _day]
+  [[:factor/shore (if shore? 1.0 0.0)]])
 
 ;; boats: any water
 (defmethod environment-factors :environment/open-water
   [_ site day]
   [[:factor/fish-run (fish-run-factor site day)]])
+
+;; wild stock: foraging and shore fishing take from a lot's stock;
+;; the stock moves toward a seasonal capacity, so it regrows in season and dies back off-season
+
+(def wild-stock-base-capacity 200.0)
+
+(defn wild-stock-capacity
+  "the yearly peak; richer sites hold more; wild environment factors do not depend on the day"
+  [environment site]
+  (* wild-stock-base-capacity
+     (combined-factor (environment-factors environment site 0))))
+
+(defmulti stock-season-factors
+  "returns ordered [[factor-kw value] ...] that scale a wild stock's capacity for the day"
+  (fn [environment _site _day]
+    environment))
+
+(defmethod stock-season-factors :environment/wild
+  [_ site day]
+  [[:factor/season (wild-season-factor site day)]])
+
+(defmethod stock-season-factors :environment/wild-water
+  [_ site day]
+  [[:factor/fish-run (fish-run-factor site day)]])
+
+(defn seasonal-wild-stock-capacity
+  [environment site day]
+  (* (wild-stock-capacity environment site)
+     (combined-factor (stock-season-factors environment site day))))
+
+(defn wild-stock-change
+  "linear toward the seasonal capacity; negative above it"
+  [{:keys [environment site day rate amount]}]
+  (* rate
+     (- (seasonal-wild-stock-capacity environment site day)
+        amount)))
 
 (rcf/tests
   "lot-distance"
@@ -367,6 +401,33 @@
     [(wild-season-factor site 202)
      (wild-season-factor site 20)])
   := [1.0 wild-minimum-season-factor]
+
+  "wild stock: capacity follows the site and season; the stock moves toward it"
+  (let [site {:site/mean-temperature 25
+              :site/moisture 0.05
+              :site/coastal? true
+              :site/water? false
+              :site/latitude 40.0
+              :site/elevation 0.1}
+        change (fn [day amount]
+                 (wild-stock-change {:environment :environment/wild
+                                     :site site
+                                     :day day
+                                     :rate 0.1
+                                     :amount amount}))
+        capacity (* wild-stock-base-capacity wild-coast-yield)]
+    [(wild-stock-capacity :environment/wild site)
+     (seasonal-wild-stock-capacity :environment/wild site 202)
+     (seasonal-wild-stock-capacity :environment/wild site 20)
+     (change 202 0.0)
+     (change 202 capacity)
+     (neg? (change 20 capacity))])
+  := [(* wild-stock-base-capacity wild-coast-yield)
+      (* wild-stock-base-capacity wild-coast-yield)
+      (* wild-stock-base-capacity wild-coast-yield wild-minimum-season-factor)
+      (* 0.1 wild-stock-base-capacity wild-coast-yield)
+      0.0
+      true]
 
   "fish run: full at the peak day, floor half a year later"
   (let [site {:site/seed 0.5

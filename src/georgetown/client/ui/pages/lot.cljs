@@ -10,6 +10,7 @@
     [georgetown.client.ui.dataviz :as dataviz]
     [georgetown.client.ui.events :as events]
     [georgetown.sim.blueprints :as blueprints]
+    [georgetown.sim.environment :as environment]
     [georgetown.sim.production :as production]
     [georgetown.sim.time :as time]
     [georgetown.sim.types :as types]))
@@ -182,12 +183,41 @@
                         (= improvement-id
                            (:improvement/id (:improvement/_offers offer)))))))))
 
+(defn wild-stock-view
+  [{:keys [lot improvement]}]
+  (let [island @state/island
+        improvement-type (:improvement/type improvement)
+        environment-type (blueprints/improvement-environment improvement-type)
+        site (production/island-lot-site island lot)
+        capacity (environment/seasonal-wild-stock-capacity environment-type site (production/current-day island))]
+    [:div.stocks {:tw "flex gap-1 items-center"}
+     [:span {:tw "text-xs text-gray-500"} "Stock:"]
+     (for [resource (blueprints/regrowing-stock-resources improvement-type)
+           :let [amount (->> (:improvement/stocks improvement)
+                             (some (fn [stock]
+                                     (when (= resource (:stock/resource stock))
+                                       (:stock/amount stock)))))]]
+       ^{:key resource}
+       [:div {:tw "flex items-center gap-1 bg-gray-100 rounded px-1"}
+        [ui/resource-amount (or amount 0) 1 resource]
+        ;; the stock moves toward today's seasonal capacity
+        [:span {:tw "text-xs text-gray-500"
+                :title "today's seasonal capacity"}
+         "→ " (ui/format capacity 0)]
+        [:span {:tw "text-xs text-gray-500"
+                :title "seasonal capacity at the best time of year"}
+         "(peak " (ui/format (environment/wild-stock-capacity environment-type site) 0) ")"]
+        [dataviz/multi-sparkline (cashflow/improvement-tick-stock-amounts (:improvement/id improvement) resource)]])]))
+
 (defn public-improvement-view
-  [improvement]
+  [{:keys [lot improvement]}]
   (let [blueprint (blueprints/blueprints (:improvement/type improvement))]
     [block {:label "Improvement"}
      [:div
       (:blueprint/icon blueprint) " " (:blueprint/label blueprint)]
+     (when (contains? blueprints/regrowing-improvement-types (:improvement/type improvement))
+       [wild-stock-view {:lot lot
+                         :improvement improvement}])
      (for [offerable (:blueprint/offerables blueprint)]
        ^{:key (:offerable/id offerable)}
        [:div {:tw "border-1 p-1 space-y-1"}
@@ -364,9 +394,6 @@
                                          :label "Crops"
                                          :offerable-id :offer/farm.job}]
             [environment-potential-rows {:lot lot
-                                         :label "Wild food"
-                                         :offerable-id :offer/wilderness.foraging}]
-            [environment-potential-rows {:lot lot
                                          :label "Fishing"
                                          :offerable-id :offer/fishing-boats.job}]]]]
          [block {:label "Deed"}
@@ -413,7 +440,8 @@
              [ui/login-button])]]
          (cond
            (and (not owner?) improvement)
-           [public-improvement-view improvement]
+           [public-improvement-view {:lot lot
+                                     :improvement improvement}]
            owner?
            [block {:label "Improvement"}
             (if (nil? improvement)

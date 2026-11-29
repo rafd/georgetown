@@ -23,6 +23,7 @@
     [#'game.bookkeeping/open-private-stats
      #'game.bookkeeping/reset-utilizations
      #'game.shift-effects/stock-decay
+     #'game.shift-effects/wild-stock-seasons
      #'game.shift-effects/citizen-food-decay]]
 
    ;; silos first, so the oldest food reaches the markets first

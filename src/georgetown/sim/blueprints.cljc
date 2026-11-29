@@ -141,6 +141,8 @@
          :blueprint/user-buildable? false
          :blueprint/placements #{:placement/land}
          :blueprint/price 0
+         :blueprint/stocks [{:stock/resource :resource/wild-food
+                            :stock/regrowth 0.015}]
          :blueprint/offerables
          [{:offerable/id :offer/wilderness.foraging
            :offerable/label "Foraging"
@@ -149,7 +151,7 @@
                                         :citizen/preference.social-activity 0.1
                                         :citizen/preference.physical-activity 0.7
                                         :citizen/preference.intellectual-activity 0.1}
-           :offerable/capacity 2
+           :offerable/capacity 20
            :offerable/time-shifts #{:time-shift/morning
                                     :time-shift/afternoon
                                     :time-shift/evening}
@@ -160,6 +162,7 @@
            :offerable/var []
            :offerable/effects
            [[:effect.direction/from-citizen :resource/time 1]
+            [:effect.direction/from-self :resource/wild-food 4]
             [:effect.direction/to-citizen :resource/food 4]
             [:effect.direction/to-citizen :citizen/physical-stress 0.06]
             [:effect.direction/to-citizen :citizen/mental-stress 0.01]]}]}
@@ -171,6 +174,8 @@
          :blueprint/user-buildable? false
          :blueprint/placements #{:placement/water}
          :blueprint/price 0
+         :blueprint/stocks [{:stock/resource :resource/wild-food
+                            :stock/regrowth 0.015}]
          :blueprint/offerables
          [{:offerable/id :offer/shore.fishing
            :offerable/label "Fishing"
@@ -179,7 +184,7 @@
                                         :citizen/preference.social-activity 0.1
                                         :citizen/preference.physical-activity 0.6
                                         :citizen/preference.intellectual-activity 0.1}
-           :offerable/capacity 2
+           :offerable/capacity 20
            :offerable/time-shifts #{:time-shift/morning
                                     :time-shift/afternoon
                                     :time-shift/evening}
@@ -190,6 +195,7 @@
            :offerable/var []
            :offerable/effects
            [[:effect.direction/from-citizen :resource/time 1]
+            [:effect.direction/from-self :resource/wild-food 4]
             [:effect.direction/to-citizen :resource/food 4]
             [:effect.direction/to-citizen :citizen/physical-stress 0.06]
             [:effect.direction/to-citizen :citizen/mental-stress 0.01]]}]}
@@ -814,6 +820,28 @@
 (defn stock-decay
   [improvement-type resource]
   (:stock/decay (blueprint-stock improvement-type resource)))
+
+(defn stock-regrowth
+  [improvement-type resource]
+  (:stock/regrowth (blueprint-stock improvement-type resource)))
+
+(defn regrowing-stock-resources
+  [improvement-type]
+  (->> (:blueprint/stocks (blueprints improvement-type))
+       (filter :stock/regrowth)
+       (map :stock/resource)))
+
+(def regrowing-improvement-types
+  (->> (vals blueprints)
+       (filter (fn [blueprint]
+                 (some :stock/regrowth (:blueprint/stocks blueprint))))
+       (map :blueprint/id)
+       set))
+
+(defn improvement-environment
+  [improvement-type]
+  (->> (:blueprint/offerables (blueprints improvement-type))
+       (some :offerable/environment)))
 
 (defn stock-capacity
   "##Inf when the blueprint sets no capacity"
