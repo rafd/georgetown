@@ -23,6 +23,13 @@
              :transform "rotate(-90) translate(-20)"
              :stroke-dasharray (str (* 31.4 percent) " 31.4")}]])
 
+(defn progress-bar
+  [{:keys [fraction color]}]
+  [:div {:tw "h-1 w-full bg-gray-300 rounded overflow-hidden"}
+   [:div {:tw "h-full"
+          :style {:width (str (* 100 (-> fraction (max 0) (min 1))) "%")
+                  :background-color (or color "#d97706")}}]])
+
 (defn format [n fraction-digits]
   (when n
     (.toLocaleString

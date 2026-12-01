@@ -59,6 +59,9 @@
                    {:lot/improvement
                     [:improvement/id
                      :improvement/type
+                     :improvement/status
+                     :improvement/progress
+                     :improvement/demolition-work
                      {:improvement/stocks
                       [:stock/resource
                        :stock/amount]}]}]}]) .
@@ -103,6 +106,10 @@
                             [:lot/id
                              {:lot/improvement
                               [:improvement/id
+                               :improvement/status
+                               :improvement/progress
+                               :improvement/demolition-work
+                               :improvement/salvage
                                {:improvement/stocks
                                 [:stock/id
                                  :stock/resource

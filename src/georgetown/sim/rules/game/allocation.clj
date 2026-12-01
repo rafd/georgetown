@@ -15,7 +15,8 @@
   "Blueprint capacity, further limited by the improvement's stocks; nil when unlimited"
   [world offer]
   (let [capacity (:offerable/capacity (blueprints/offerables (:offer/type offer)))
-        stock-limit (view/offer-stock-limited-uses world offer)
+        stock-limit (min (view/offer-stock-limited-uses world offer)
+                         (view/offer-site-work-limited-uses world offer))
         effective (if capacity
                     (min capacity stock-limit)
                     stock-limit)]

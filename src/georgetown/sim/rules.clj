@@ -6,10 +6,11 @@
     [georgetown.sim.rules.game.allocation :as game.allocation]
     [georgetown.sim.rules.game.bookkeeping :as game.bookkeeping]
     [georgetown.sim.rules.game.citizens :as game.citizens]
+    [georgetown.sim.rules.game.construction :as game.construction]
     [georgetown.sim.rules.game.eating :as game.eating]
-    [georgetown.sim.rules.game.food-logistics :as game.food-logistics]
     [georgetown.sim.rules.game.food-market :as game.food-market]
     [georgetown.sim.rules.game.loans :as game.loans]
+    [georgetown.sim.rules.game.logistics :as game.logistics]
     [georgetown.sim.rules.game.money :as game.money]
     [georgetown.sim.rules.game.population :as game.population]
     [georgetown.sim.rules.game.shelter-market :as game.shelter-market]
@@ -26,11 +27,11 @@
      #'game.shift-effects/wild-stock-seasons
      #'game.shift-effects/citizen-food-decay]]
 
-   ;; silos first, so the oldest food reaches the markets first
+   ;; storage first, so the oldest goods are used first
    [:phase/logistics
-    [#'game.food-logistics/silos->markets
-     #'game.food-logistics/farms->markets
-     #'game.food-logistics/farms->silos]]
+    [#'game.logistics/storage->users
+     #'game.logistics/sources->users
+     #'game.logistics/sources->storage]]
 
    [:phase/markets
     [#'game.food-market/food-market
@@ -60,6 +61,13 @@
      #'game.shift-effects/shelter-results
      #'game.allocation/unhoused->stress]]
 
+   ;; after allocation, so sites use the work done this shift
+   [:phase/construction
+    [#'game.construction/site-work
+     #'game.construction/construction-completion
+     #'game.construction/salvage-release
+     #'game.construction/demolition-completion]]
+
    [:phase/citizens
     [#'game.citizens/citizen-maintenance
      #'game.citizens/deaths
@@ -72,6 +80,7 @@
      #'game.loans/loan-payoffs
      #'game.loans/loan-interest
      #'game.actors.oligarch/oligarch-rents
+     #'game.actors.oligarch/oligarch-wages
      #'game.actors.oligarch/oligarch-investment]]
 
    [:phase/money

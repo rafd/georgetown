@@ -6,6 +6,7 @@
     [georgetown.client.ui.common :as ui]
     [georgetown.sim.biome :as biome]
     [georgetown.sim.blueprints :as blueprints]
+    [georgetown.sim.construction :as construction]
     [georgetown.sim.time :as time]
     [georgetown.sim.types :as types]))
 
@@ -151,6 +152,18 @@
              :fg-color "orange"}
      (min 1 (/ amount capacity))]]])
 
+(defn site-progress-bar
+  [improvement]
+  (let [status (construction/improvement-status improvement)]
+    (when (construction/site-status? status)
+      [:div {:tw "absolute left-1 right-1"
+             :style {:top "62%"
+                     :pointer-events "none"}}
+       [ui/progress-bar {:fraction (construction/progress-fraction improvement)
+                         :color (if (= :improvement.status/demolition status)
+                                  "#b91c1c"
+                                  "#d97706")}]])))
+
 (defn storage-stocks
   "Stocks of the improvement that its blueprint marks as storage"
   [improvement-type stocks]
@@ -294,12 +307,15 @@
                           [:div.icon {:style {:font-size (str (/ tile-size 2) "em")
                                               :text-align "center"
                                               :pointer-events "none"
-                                              :line-height (str (/ tile-size 2) "em")}}
+                                              :line-height (str (/ tile-size 2) "em")
+                                              :opacity (when (construction/site-status? (construction/improvement-status improvement))
+                                                         0.45)}}
                            (let [blueprint (blueprints/blueprints (:improvement/type improvement))]
                              (when-not (contains? #{:improvement.type/wilderness
                                                     :improvement.type/shore}
                                                   (:improvement/type improvement))
                                (:blueprint/icon blueprint)))]
+                          [site-progress-bar improvement]
                           (when-not homesteader-lot?
                             [:div.offers
                              {:tw "absolute bottom-0 left-0 right-0 flex justify-between"

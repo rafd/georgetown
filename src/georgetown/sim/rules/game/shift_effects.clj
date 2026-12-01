@@ -4,6 +4,7 @@
     [georgetown.sim.blueprints :as blueprints]
     [georgetown.sim.citizen :as citizen]
     [georgetown.sim.constants :as constants]
+    [georgetown.sim.construction :as construction]
     [georgetown.sim.environment :as environment]
     [georgetown.sim.production :as production]
     [georgetown.sim.rules.engine :as tr]
@@ -133,18 +134,26 @@
   :then
   (stocks/add ?holder ?stocks-attr ?resource ?amount ?offer-type))
 
+(defn improvement-stock-decay
+  "sites keep only their work decaying; materials on site wait for use"
+  [improvement-entity resource]
+  (if (construction/site-status? (construction/improvement-status improvement-entity))
+    (when (= :resource/work resource)
+      construction/site-work-decay)
+    (blueprints/stock-decay (:improvement/type improvement-entity) resource)))
+
 (defn decaying-stocks
-  "[improvement resource delta] per improvement stock whose blueprint sets a decay"
+  "[improvement resource delta] per improvement stock that decays"
   [island-db]
-  (->> (d/q '[:find ?improvement ?improvement-type ?resource ?amount
+  (->> (d/q '[:find ?improvement ?resource ?amount
               :where
-              [?improvement :improvement/type ?improvement-type]
+              [?improvement :improvement/type _]
               [?improvement :improvement/stocks ?stock]
               [?stock :stock/resource ?resource]
               [?stock :stock/amount ?amount]]
             island-db)
-       (keep (fn [[improvement improvement-type resource amount]]
-               (when-let [decay (blueprints/stock-decay improvement-type resource)]
+       (keep (fn [[improvement resource amount]]
+               (when-let [decay (improvement-stock-decay (d/entity island-db improvement) resource)]
                  (when (pos? amount)
                    [improvement resource (- (* amount decay))]))))))
 

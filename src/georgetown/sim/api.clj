@@ -7,6 +7,7 @@
     [georgetown.server.state :as s]
     [georgetown.sim.actor-actions :as actions]
     [georgetown.sim.blueprints :as blueprints]
+    [georgetown.sim.construction :as construction]
     [georgetown.sim.debt :as debt]
     [georgetown.sim.stock :as stock]
     [georgetown.sim.time :as time]))
@@ -80,7 +81,6 @@
             lot (s/by-id tx [:lot/id lot-id]
                          [:lot/x
                           :lot/y
-                          {:lot/improvement [:improvement/type]}
                           {:lot/deed
                            [:deed/id
                             :deed/rate
@@ -105,21 +105,15 @@
                                                       [::render/actor
                                                        {:actor-id previous-owner-id}]]))})]
         (if deed
-          (let [refund-amount (or (:blueprint/price (blueprints/blueprints (:improvement/type (:lot/improvement lot))))
-                                  0)]
-            (db/transact! tx
-              (concat
-                (s/money-txs tx
-                  [;; refund previous owner
-                   [:deposit previous-owner-id refund-amount :flow/lot-purchase]
-                   ;; charge new owner
-                   [:withdraw actor-id refund-amount :flow/lot-purchase]])
-                (actions/transfer-deed-txs {:actor-id actor-id
-                                            :lot-id lot-id
-                                            :deed-id (:deed/id deed)
-                                            :rate (:deed/rate deed)
-                                            :epoch current-epoch})
-                purchase-event-txs)))
+          ;; the improvement transfers with the lot, without payment
+          (db/transact! tx
+            (concat
+              (actions/transfer-deed-txs {:actor-id actor-id
+                                          :lot-id lot-id
+                                          :deed-id (:deed/id deed)
+                                          :rate (:deed/rate deed)
+                                          :epoch current-epoch})
+              purchase-event-txs))
           (db/transact! tx
             (concat
               (actions/deed-txs {:actor-id actor-id
@@ -202,29 +196,29 @@
        [#(nil? (:lot/improvement (s/by-id tx [:lot/id lot-id] [:lot/improvement])))]
        [#(blueprints/placeable? improvement-type (s/by-id tx [:lot/id lot-id] [:lot/elevation]))]
        [#(s/can-afford? tx (s/->actor-id tx user-id [:lot/id lot-id])
-                        (:blueprint/price (blueprints/blueprints improvement-type)))]])
+                        (or (:blueprint/price (blueprints/blueprints improvement-type)) 0))]])
     :effect
     (fn [{:keys [tx user-id lot-id improvement-type]}]
-      (let [blueprint (blueprints/blueprints improvement-type)
-            amount (:blueprint/price blueprint)
+      (let [amount (or (:blueprint/price (blueprints/blueprints improvement-type)) 0)
             island-id (s/qget tx [:lot/id lot-id] [:island/_lots :island/id])
             actor-id (s/->actor-id tx user-id [:lot/id lot-id])
-            lot (s/by-id tx [:lot/id lot-id] [:lot/x :lot/y])]
+            lot (s/by-id tx [:lot/id lot-id] [:lot/id :lot/x :lot/y])]
         (db/transact! tx
           (concat
             [(actions/improvement-tx {:lot-id lot-id
                                       :improvement-type improvement-type})]
-            (s/money-txs tx
-              [[:deposit (s/state-actor-id tx island-id) amount :flow/building]
-               [:withdraw actor-id amount :flow/building]])
+            (when (pos? amount)
+              (s/money-txs tx
+                [[:deposit (s/state-actor-id tx island-id) amount :flow/building]
+                 [:withdraw actor-id amount :flow/building]]))
             (events/event-txs tx island-id
-                              {:event/type :event.type/built
-                               :event/render [[::render/actor {:actor-id actor-id}]
-                                              " built "
-                                              [::render/improvement {:improvement-type improvement-type}]
-                                              " on " [::render/lot {:lot-id lot-id
-                                                                    :lot-x (:lot/x lot)
-                                                                    :lot-y (:lot/y lot)}]]})))))}
+                              (actions/improvement-event
+                                {:actor-id actor-id
+                                 :lot lot
+                                 :improvement-type improvement-type
+                                 :event-type (if (construction/instant? improvement-type)
+                                               :event.type/built
+                                               :event.type/building)}))))))}
 
    {:id :command/demolish!
     :params {:user-id :user/id
@@ -233,34 +227,44 @@
     (fn [{:keys [tx user-id improvement-id]}]
         [[#(s/exists? tx :user/id user-id)]
          [#(s/exists? tx :improvement/id improvement-id)]
-         [#(s/owns? tx user-id [:improvement/id improvement-id])]])
+         [#(s/owns? tx user-id [:improvement/id improvement-id])]
+         [#(not= :improvement.status/demolition
+                 (s/qget tx [:improvement/id improvement-id] [:improvement/status]))]])
     :effect
     (fn [{:keys [tx user-id improvement-id]}]
       (let [improvement (s/by-id tx [:improvement/id improvement-id] [:improvement/type])
             island-id (s/qget tx [:improvement/id improvement-id]
                               [:lot/_improvement :island/_lots :island/id])
-            lot-id (s/qget tx [:improvement/id improvement-id] [:lot/_improvement :lot/id])
-            lot-x (s/qget tx [:improvement/id improvement-id] [:lot/_improvement :lot/x])
-            lot-y (s/qget tx [:improvement/id improvement-id] [:lot/_improvement :lot/y])
-            ;; get back only half
-            amount (/ (:blueprint/price (blueprints/blueprints (:improvement/type improvement)))
-                      2)]
+            lot {:lot/id (s/qget tx [:improvement/id improvement-id] [:lot/_improvement :lot/id])
+                 :lot/x (s/qget tx [:improvement/id improvement-id] [:lot/_improvement :lot/x])
+                 :lot/y (s/qget tx [:improvement/id improvement-id] [:lot/_improvement :lot/y])}
+            actor-id (s/->actor-id tx user-id [:improvement/id improvement-id])]
         (db/transact! tx
           (concat
-            (s/money-txs tx
-              [[:deposit (s/state-actor-id tx island-id) (- amount) :flow/demolition]
-               [:deposit (s/->actor-id tx user-id [:improvement/id improvement-id])
-                amount
-                :flow/demolition]])
-            [[:db/retractEntity [:improvement/id improvement-id]]]
+            [[:db.fn/call actions/demolish-txs [:improvement/id improvement-id]]]
             (events/event-txs tx island-id
-                              {:event/type :event.type/demolished
-                               :event/render [[::render/improvement
-                                               {:improvement-type (:improvement/type improvement)}]
-                                              " on " [::render/lot {:lot-id lot-id
-                                                                    :lot-x lot-x
-                                                                    :lot-y lot-y}]
-                                              " was demolished"]})))))}
+                              (actions/improvement-event
+                                {:actor-id actor-id
+                                 :lot lot
+                                 :improvement-type (:improvement/type improvement)
+                                 :event-type (if (construction/instant? (:improvement/type improvement))
+                                               :event.type/demolished
+                                               :event.type/demolishing)}))))))}
+
+   {:id :command/abandon-salvage!
+    :params {:user-id :user/id
+             :improvement-id :improvement/id}
+    :conditions
+    (fn [{:keys [tx user-id improvement-id]}]
+      [[#(s/exists? tx :user/id user-id)]
+       [#(s/exists? tx :improvement/id improvement-id)]
+       [#(s/owns? tx user-id [:improvement/id improvement-id])]
+       [#(= :improvement.status/demolition
+            (s/qget tx [:improvement/id improvement-id] [:improvement/status]))]])
+    :effect
+    (fn [{:keys [tx improvement-id]}]
+      (db/transact! tx
+        [[:db.fn/call actions/abandon-salvage-txs [:improvement/id improvement-id]]]))}
 
    {:id :command/set-offer!
     :params {:user-id :user/id

@@ -10,6 +10,7 @@
     [georgetown.client.ui.dataviz :as dataviz]
     [georgetown.client.ui.events :as events]
     [georgetown.sim.blueprints :as blueprints]
+    [georgetown.sim.construction :as construction]
     [georgetown.sim.environment :as environment]
     [georgetown.sim.production :as production]
     [georgetown.sim.time :as time]
@@ -209,16 +210,96 @@
          "(peak " (ui/format (environment/wild-stock-capacity environment-type site) 0) ")"]
         [dataviz/multi-sparkline (cashflow/improvement-tick-stock-amounts (:improvement/id improvement) resource)]])]))
 
+(def site-status-labels
+  {:improvement.status/construction "Under construction"
+   :improvement.status/demolition "Being demolished"})
+
+(defn site-progress-view
+  [improvement]
+  (let [status (construction/improvement-status improvement)]
+    (when (construction/site-status? status)
+      (let [target (construction/improvement-work-target improvement)
+            progress (or (:improvement/progress improvement) 0)]
+        [:div {:tw "space-y-1"}
+         [:div {:tw "flex justify-between gap-2 text-sm"}
+          [:span (site-status-labels status)]
+          [:span {:tw "tabular-nums"}
+           (ui/format progress 0) " / " (ui/format target 0) " "
+           [ui/resource-icon :resource/work]]]
+         [ui/progress-bar {:fraction (construction/progress-fraction improvement)
+                           :color (if (= :improvement.status/demolition status)
+                                    "#b91c1c"
+                                    "#d97706")}]]))))
+
+(defn stock-amount
+  [improvement resource]
+  (or (->> (:improvement/stocks improvement)
+           (some (fn [stock]
+                   (when (= resource (:stock/resource stock))
+                     (:stock/amount stock)))))
+      0))
+
+(defn construction-stocks-view
+  [improvement]
+  (let [improvement-type (:improvement/type improvement)
+        still-needed (construction/materials-still-needed improvement-type (or (:improvement/progress improvement) 0))]
+    [:div.stocks {:tw "flex gap-1 items-center flex-wrap"}
+     [:span {:tw "text-xs text-gray-500"
+             :title "on site / still to use"}
+      "Materials:"]
+     (for [[resource needed] (sort still-needed)]
+       ^{:key resource}
+       [:div {:tw "flex items-center gap-1 bg-gray-100 rounded px-1"}
+        [ui/resource-amount-of-max (stock-amount improvement resource) needed 0 resource]])
+     [:div {:tw "flex items-center gap-1 bg-gray-100 rounded px-1"
+            :title "work done, waiting for materials"}
+      [ui/resource-amount (stock-amount improvement :resource/work) 1 :resource/work]]]))
+
+(defn demolition-stocks-view
+  [improvement]
+  (let [pending (:improvement/salvage improvement)
+        waiting (->> (:improvement/stocks improvement)
+                     (filter (fn [stock]
+                               (and (contains? types/material-resources (:stock/resource stock))
+                                    (pos? (:stock/amount stock))))))]
+    [:div {:tw "space-y-1"}
+     (when (seq pending)
+       [:div.stocks {:tw "flex gap-1 items-center flex-wrap"}
+        [:span {:tw "text-xs text-gray-500"} "Salvage when done:"]
+        (for [[resource amount] (sort pending)]
+          ^{:key resource}
+          [:div {:tw "bg-gray-100 rounded px-1"}
+           [ui/resource-amount amount 0 resource]])])
+     (when (seq waiting)
+       [:div.stocks {:tw "flex gap-1 items-center flex-wrap"}
+        [:span {:tw "text-xs text-gray-500"
+                :title "moved out to your storage and construction sites"}
+         "Salvage waiting:"]
+        (for [stock (sort-by :stock/resource waiting)]
+          ^{:key (:stock/resource stock)}
+          [:div {:tw "bg-gray-100 rounded px-1"}
+           [ui/resource-amount (:stock/amount stock) 0 (:stock/resource stock)]])])
+     (when (or (seq pending)
+               (seq waiting))
+       [ui/button {:title "Discard the salvage, eg. when you have nowhere to store it"
+                   :on-click (fn []
+                               (state/exec!
+                                 :command/abandon-salvage!
+                                 {:improvement-id (:improvement/id improvement)}))}
+        "Abandon resources"])]))
+
 (defn public-improvement-view
   [{:keys [lot improvement]}]
   (let [blueprint (blueprints/blueprints (:improvement/type improvement))]
     [block {:label "Improvement"}
      [:div
       (:blueprint/icon blueprint) " " (:blueprint/label blueprint)]
+     [site-progress-view improvement]
      (when (contains? blueprints/regrowing-improvement-types (:improvement/type improvement))
        [wild-stock-view {:lot lot
                          :improvement improvement}])
-     (for [offerable (:blueprint/offerables blueprint)]
+     (for [offerable (blueprints/status-offerables (:improvement/type improvement)
+                                                   (construction/improvement-status improvement))]
        ^{:key (:offerable/id offerable)}
        [:div {:tw "border-1 p-1 space-y-1"}
         [offerable-label-view offerable]
@@ -307,38 +388,56 @@
        (:offerable/label offerable)]
       [offerable-effects-view nil offerable]])])
 
+(defn construction-cost-view
+  [blueprint]
+  (let [price (:blueprint/price blueprint)
+        {:construction/keys [work materials]} (:blueprint/construction blueprint)]
+    [:div {:tw "flex flex-wrap justify-center gap-x-1 text-xs"}
+     (when (and price (pos? price))
+       [ui/resource-amount price 0 :resource/money])
+     (for [[resource amount] (sort materials)]
+       ^{:key resource}
+       [ui/resource-amount amount 0 resource])
+     (when work
+       [ui/resource-amount work 0 :resource/work])]))
+
 (defn build-option-view
   [{:keys [lot blueprint]}]
   [:div {:tw "group relative bg-gray-200 rounded p-1 flex flex-col items-center gap-1"}
    [:div {:tw "flex items-center gap-1 whitespace-nowrap"}
     [:span {:tw "text-xl"} (:blueprint/icon blueprint)]
     [:span {:tw "text-sm"} (:blueprint/label blueprint)]]
-   [ui/button {:disabled (< @state/money-balance (:blueprint/price blueprint))
+   [construction-cost-view blueprint]
+   [ui/button {:disabled (< @state/money-balance (or (:blueprint/price blueprint) 0))
                :on-click (fn []
                            (state/exec!
                              :command/build!
                              {:lot-id (:lot/id lot)
                               :improvement-type (:blueprint/id blueprint)}))}
-    "Build"
-    " ("
-    [ui/resource-amount (- (:blueprint/price blueprint)) 0 :resource/money]
-    ")"]
+    "Build"]
    [blueprint-info-view blueprint]])
 
 (defn build-options-view
   [lot]
-  (let [placeable-blueprints (->> blueprints/blueprints
+  (let [category->blueprints (->> blueprints/blueprints
                                   vals
                                   (filter :blueprint/user-buildable?)
                                   (filter (fn [blueprint]
                                             (blueprints/placeable? (:blueprint/id blueprint) lot)))
-                                  (sort-by :blueprint/label))]
-    (if (seq placeable-blueprints)
-      [:div {:tw "flex flex-wrap gap-1 items-start"}
-       (for [blueprint placeable-blueprints]
-         ^{:key (:blueprint/id blueprint)}
-         [build-option-view {:lot lot
-                             :blueprint blueprint}])]
+                                  (group-by :blueprint/category))]
+    (if (seq category->blueprints)
+      [:div {:tw "space-y-2"}
+       (for [{:category/keys [id label]} blueprints/categories
+             :let [category-blueprints (category->blueprints id)]
+             :when (seq category-blueprints)]
+         ^{:key id}
+         [:div {:tw "space-y-1"}
+          [:h2 {:tw "text-xs uppercase text-gray-500"} label]
+          [:div {:tw "flex flex-wrap gap-1 items-start"}
+           (for [blueprint (sort-by :blueprint/label category-blueprints)]
+             ^{:key (:blueprint/id blueprint)}
+             [build-option-view {:lot lot
+                                 :blueprint blueprint}])]])]
       [:div {:tw "text-sm text-gray-500"}
        "Nothing can be built here"])))
 
@@ -395,7 +494,16 @@
                                          :offerable-id :offer/farm.job}]
             [environment-potential-rows {:lot lot
                                          :label "Fishing"
-                                         :offerable-id :offer/fishing-boats.job}]]]]
+                                         :offerable-id :offer/fishing-boats.job}]
+            [environment-potential-rows {:lot lot
+                                         :label "Stone"
+                                         :offerable-id :offer/quarry.job}]
+            [environment-potential-rows {:lot lot
+                                         :label "Wood"
+                                         :offerable-id :offer/lumber-camp.job}]
+            [environment-potential-rows {:lot lot
+                                         :label "Ore"
+                                         :offerable-id :offer/mine.job}]]]]
          [block {:label "Deed"}
           (if deed
             [:div {:tw "bg-#c4ad97 text-#592510"}
@@ -419,13 +527,6 @@
                               {:lot-id (:lot/id lot)}))}
                "Purchase"
                "("
-               (when improvement
-                 [:<>
-                  [ui/resource-amount
-                   (:blueprint/price (blueprints/blueprints (:improvement/type improvement)))
-                   0
-                   :resource/money]
-                  "+"])
                [ui/resource-amount
                 (or (some-> (:deed/rate deed) inc)
                     0)
@@ -447,36 +548,42 @@
             (if (nil? improvement)
               [block {:label "Build..."}
                [build-options-view lot]]
-              (let [blueprint (blueprints/blueprints (:improvement/type improvement))]
+              (let [blueprint (blueprints/blueprints (:improvement/type improvement))
+                    owned-improvement (or (->> @state/improvements
+                                               (filter (fn [other-improvement]
+                                                         (= (:improvement/id other-improvement)
+                                                            (:improvement/id improvement))))
+                                               first)
+                                          improvement)
+                    owned-improvement (assoc owned-improvement :improvement/type (:improvement/type improvement))
+                    status (construction/improvement-status owned-improvement)]
                 [:div
                  [:div
                   (:blueprint/icon blueprint) " " (:blueprint/label blueprint)]
-                 (when (seq (:blueprint/stocks blueprint))
-                   (let [stocks (->> @state/improvements
-                                     (filter (fn [other-improvement]
-                                               (= (:improvement/id other-improvement)
-                                                  (:improvement/id improvement))))
-                                     first
-                                     :improvement/stocks)]
+                 [site-progress-view owned-improvement]
+                 (case status
+                   :improvement.status/construction
+                   [construction-stocks-view owned-improvement]
+
+                   :improvement.status/demolition
+                   [demolition-stocks-view owned-improvement]
+
+                   (when (seq (:blueprint/stocks blueprint))
                      [:div.stocks {:tw "flex gap-1 items-center"}
                       [:span {:tw "text-xs text-gray-500"} "Stock:"]
                       (for [blueprint-stock (:blueprint/stocks blueprint)
                             :let [resource (:stock/resource blueprint-stock)
-                                  amount (->> stocks
-                                              (filter (fn [stock]
-                                                        (= resource (:stock/resource stock))))
-                                              first
-                                              :stock/amount)]]
+                                  amount (stock-amount owned-improvement resource)]]
                         ^{:key resource}
                         [:div {:tw "flex items-center gap-1 bg-gray-100 rounded px-1"}
                          (if-let [capacity (:stock/capacity blueprint-stock)]
-                           [ui/resource-amount-of-max (or amount 0) capacity 1 resource]
-                           [ui/resource-amount (or amount 0) 1 resource])
+                           [ui/resource-amount-of-max amount capacity 1 resource]
+                           [ui/resource-amount amount 1 resource])
                          [dataviz/multi-sparkline (cashflow/improvement-tick-stock-amounts (:improvement/id improvement) resource)]])]))
 
                  [:div.action
                   (doall
-                    (for [offerable (:blueprint/offerables blueprint)
+                    (for [offerable (blueprints/status-offerables (:improvement/type improvement) status)
                           :let [offer (->> @state/offers
                                            (filter
                                              (fn [offer]
@@ -529,18 +636,16 @@
 
                   [lot-income-view lot]
 
-                  [ui/button {:on-click
-                              (fn []
-                                (state/exec!
-                                  :command/demolish!
-                                  {:improvement-id (:improvement/id improvement)}))}
-                   "Demolish"
-                   " (+"
-                   [ui/resource-amount
-                    (/ (:blueprint/price blueprint) 2)
-                    0
-                    :resource/money]
-                   ")"]]]))])]))))
+                  (when (not= :improvement.status/demolition status)
+                    [ui/button {:title (if (construction/instant? (:improvement/type improvement))
+                                         "Removes it at once"
+                                         "Needs demolition work; gives back half the materials used, and all unused materials")
+                                :on-click
+                                (fn []
+                                  (state/exec!
+                                    :command/demolish!
+                                    {:improvement-id (:improvement/id improvement)}))}
+                     "Demolish"])]]))])]))))
 
 (defn page
   [[_ {:keys [lot-id]}]]

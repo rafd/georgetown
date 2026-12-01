@@ -52,7 +52,21 @@
          :resource/label "wild food"
          :resource/unit-label "meal"
          :resource/description "Food in the wild; foraging and fishing take it, it regrows by season"}
-         ]
+        {:resource/id :resource/stone
+         :resource/icon "🪨"
+         :resource/label "stone"
+         :resource/unit-label "tonne"
+         :resource/description "Sand, gravel and stone aggregates; used in construction"}
+        {:resource/id :resource/ore
+         :resource/icon "⛓️"
+         :resource/label "ore"
+         :resource/unit-label "tonne"
+         :resource/description "Iron and steel; used in construction"}
+        {:resource/id :resource/wood
+         :resource/icon "🪵"
+         :resource/label "wood"
+         :resource/unit-label "tonne"
+         :resource/description "Timber; used in construction"}]
        (key-by :resource/id)))
 
 (def Resource
@@ -70,6 +84,26 @@
 
 (def PosInt pos-int?)
 
+(def material-resources
+  #{:resource/stone
+    :resource/ore
+    :resource/wood})
+
+(def ImprovementStatus
+  [:enum
+   :improvement.status/construction
+   :improvement.status/active
+   :improvement.status/demolition])
+
+(def BlueprintCategory
+  [:enum
+   :category/housing
+   :category/food
+   :category/materials
+   :category/leisure
+   :category/civic
+   :category/wild])
+
 (def NonNegInt nat-int?)
 
 (def Blueprint
@@ -80,7 +114,15 @@
    [:blueprint/description :string]
    [:blueprint/user-buildable? :boolean]
    [:blueprint/placements [:set [:enum :placement/land :placement/water]]]
-   [:blueprint/price NonNegInt]
+   [:blueprint/category BlueprintCategory]
+   ;; money paid up front; producers of materials cost money only, so actors can bootstrap
+   [:blueprint/price {:optional true} NonNegInt]
+   ;; absent = built instantly (homesteads, wild)
+   [:blueprint/construction {:optional true}
+    [:map {:closed true}
+     [:construction/work PosInt]
+     [:construction/crew PosInt]
+     [:construction/materials [:map-of (into [:enum] material-resources) PosInt]]]]
    [:blueprint/stocks {:optional true}
     [:vector
      [:map {:closed true}
@@ -89,7 +131,7 @@
       [:stock/capacity {:optional true} [:double {:min 0}]]
       ;; per-tick share of the gap to the site's capacity that regrows (see environment/wild-stock-capacity)
       [:stock/regrowth {:optional true} [:double {:min 0 :max 1}]]
-      ;; food logistics moves an actor's food output -> storage -> input
+      ;; logistics moves an actor's goods output -> storage -> input
       [:stock/role {:optional true} [:enum :stock.role/output :stock.role/storage :stock.role/input]]]]]
    [:blueprint/offerables
     [:vector
@@ -99,6 +141,8 @@
        [:offerable/label :string]
        [:offerable/icon :string]
        [:offerable/capacity {:optional true} PosInt]
+       ;; the improvement status in which the offer exists; absent = active
+       [:offerable/status {:optional true} ImprovementStatus]
        [:offerable/time-shifts [:set [:enum
                                       :time-shift/morning
                                       :time-shift/afternoon
@@ -107,7 +151,8 @@
        ;; lot climate + terrain scale produced goods; absent = skill only
        ;; value is the dispatch key of environment/environment-factors (the factor model),
        ;; so jobs on the same lot can react differently (crops vs wild gathering, crop types)
-       [:offerable/environment {:optional true} [:enum :environment/crops :environment/wild :environment/wild-water :environment/open-water]]
+       [:offerable/environment {:optional true} [:enum :environment/crops :environment/wild :environment/wild-water :environment/open-water
+                                                    :environment/quarry :environment/forest :environment/ore]]
        ;; jobs have weights per skill
        ;; when combined with the skills of a specific citizen, they determine the productivity
        ;; also affect the rate at which citizen skills are improved (along with citizen talent for that skill)

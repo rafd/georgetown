@@ -3,6 +3,7 @@
     [datascript.core :as d]
     [hyperfiddle.rcf :as rcf]
     [georgetown.sim.blueprints :as blueprints]
+    [georgetown.sim.construction :as construction]
     [georgetown.sim.production :as production]
     [georgetown.sim.rules.util.island :as island]
     [georgetown.sim.schema :as schema]))
@@ -71,6 +72,9 @@
 (defn improvements [island-db]
   (->> (d/q '[:find (pull ?improvement [:improvement/id
                                          :improvement/type
+                                         :improvement/status
+                                         :improvement/progress
+                                         :improvement/demolition-work
                                          {:improvement/offers [:offer/id
                                                                :offer/type
                                                                :offer/amount]}
@@ -89,6 +93,9 @@
        (map (fn [[improvement actor-id x y]]
               [(:improvement/id improvement)
                {:improvement/type (:improvement/type improvement)
+                :improvement/status (:improvement/status improvement)
+                :improvement/progress (:improvement/progress improvement)
+                :improvement/demolition-work (:improvement/demolition-work improvement)
                 :improvement/owner-id actor-id
                 :improvement/lot {:lot/x x
                                   :lot/y y}
@@ -261,6 +268,25 @@
                 (/ (improvement-stock-amount world (:offer/improvement-id offer) resource)
                    (blueprints/effect-sum offer :effect.direction/from-self resource)))))
        (reduce min ##Inf)))
+
+(defn offer-site-work-limited-uses
+  "Construction and demolition jobs hire only for the work the site can use (##Inf for other offers)"
+  [world offer]
+  (let [status (blueprints/offerable-status (blueprints/offerables (:offer/type offer)))]
+    (if (construction/site-status? status)
+      (let [improvement (get-in world [:world/improvements (:offer/improvement-id offer)])
+            on-hand (->> (:improvement/stocks improvement)
+                         (map (fn [[resource stock]]
+                                [resource (:stock/amount stock)]))
+                         (into {}))
+            needed (- (construction/work-limit {:improvement-type (:improvement/type improvement)
+                                                :status status
+                                                :progress (:improvement/progress improvement)
+                                                :target (construction/improvement-work-target improvement)
+                                                :on-hand on-hand})
+                      (get on-hand :resource/work 0.0))]
+        (max 0.0 (Math/ceil needed)))
+      ##Inf)))
 
 (defn citizen-stock-amount [world citizen-id resource]
   (or (get-in world [:world/citizens citizen-id :citizen/stocks resource :stock/amount])

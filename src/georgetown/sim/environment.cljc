@@ -302,6 +302,54 @@
   [_ site day]
   [[:factor/fish-run (fish-run-factor site day)]])
 
+;; materials
+
+;; stone: rock outcrops on steep and high land; beaches give sand
+(def quarry-slope-curve
+  [[0.0 0.3] [0.3 1.0]])
+
+(def quarry-elevation-curve
+  [[0.0 0.5] [0.5 1.0]])
+
+(def quarry-sand-factor 0.6)
+
+(defmethod environment-factors :environment/quarry
+  [_ {:site/keys [slope elevation coastal? water?]} _day]
+  [[:factor/rock (cond
+                   water? 0.0
+                   coastal? (max quarry-sand-factor
+                                 (piecewise-linear quarry-slope-curve slope))
+                   :else (piecewise-linear quarry-slope-curve slope))]
+   [:factor/elevation (piecewise-linear quarry-elevation-curve elevation)]])
+
+;; wood: trees need warmth and water, as wild growth does
+(defmethod environment-factors :environment/forest
+  [_ {:site/keys [mean-temperature moisture water?]} _day]
+  [[:factor/forest (if water?
+                     0.0
+                     (min (wild-warmth mean-temperature)
+                          (wild-wetness moisture)))]])
+
+;; ore: sparse deposits, set by the lot seed (neighbours share deposits)
+(def ore-rotation 0.37)
+(def ore-deposit-edge-0 0.85)
+(def ore-deposit-edge-1 0.97)
+
+(def ore-elevation-curve
+  [[0.0 0.4] [0.5 1.0]])
+
+(defn ore-deposit [seed]
+  (let [closeness (/ (+ 1 (Math/cos (* 2 Math/PI (rotate-seed seed ore-rotation))))
+                     2)]
+    (smoothstep ore-deposit-edge-0 ore-deposit-edge-1 closeness)))
+
+(defmethod environment-factors :environment/ore
+  [_ {:site/keys [seed elevation water?]} _day]
+  [[:factor/deposit (if water?
+                      0.0
+                      (ore-deposit seed))]
+   [:factor/elevation (piecewise-linear ore-elevation-curve elevation)]])
+
 ;; wild stock: foraging and shore fishing take from a lot's stock;
 ;; the stock moves toward a seasonal capacity, so it regrows in season and dies back off-season
 
@@ -461,6 +509,21 @@
     (> (trough-factor 0.0) (trough-factor -40.0)))
   := true
 
+  "ore: deposits only near the deposit phase"
+  (ore-deposit (- 1.0 ore-rotation)) := 1.0
+  (ore-deposit (- 0.5 ore-rotation)) := 0.0
+
+  "quarry: steep land beats flat land"
+  (> (combined-factor (environment-factors :environment/quarry
+                                           {:site/slope 0.3
+                                            :site/elevation 0.3}
+                                           0))
+     (combined-factor (environment-factors :environment/quarry
+                                           {:site/slope 0.0
+                                            :site/elevation 0.3}
+                                           0)))
+  := true
+
   "rotate-seed wraps"
   (rotate-seed 0.75 0.5) := 0.25
 
@@ -468,7 +531,10 @@
   (->> (for [environment [:environment/crops
                           :environment/wild
                           :environment/wild-water
-                          :environment/open-water]
+                          :environment/open-water
+                          :environment/quarry
+                          :environment/forest
+                          :environment/ore]
              latitude [-60 -30 0 30 60]
              moisture [0.0 0.3 1.0]
              elevation [0.0 0.01 0.3 0.8]

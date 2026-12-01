@@ -4,6 +4,50 @@
     [georgetown.sim.biome :as biome]
     [georgetown.sim.types :as types]))
 
+;; construction and demolition are paid jobs that make work for the site
+
+(def status-offerable-templates
+  {:improvement.status/construction {:label "Construction"
+                                     :icon "🏗️"}
+   :improvement.status/demolition {:label "Demolition"
+                                   :icon "🚧"}})
+
+(defn status-offerable
+  [blueprint status]
+  (let [{:keys [label icon]} (status-offerable-templates status)]
+    {:offerable/id (keyword "offer" (str (name (:blueprint/id blueprint)) "." (name status)))
+     :offerable/label label
+     :offerable/icon icon
+     :offerable/status status
+     :offerable/activity-weights {:citizen/preference.spiritual-activity 0.0
+                                  :citizen/preference.social-activity 0.2
+                                  :citizen/preference.physical-activity 0.7
+                                  :citizen/preference.intellectual-activity 0.1}
+     :offerable/capacity (get-in blueprint [:blueprint/construction :construction/crew])
+     :offerable/time-shifts #{:time-shift/morning
+                              :time-shift/afternoon}
+     :offerable/skill-productivity-weights {:citizen/skill.intellect 0.2
+                                            :citizen/skill.fitness 0.7
+                                            :citizen/skill.social 0.1}
+     :offerable/var [{:var/id :var/job-rate
+                      :var/label "Job Rate"
+                      :var/unit [:/ :resource/money :resource/time]}]
+     :offerable/effects
+     [[:effect.direction/from-citizen :resource/time 1]
+      [:effect.direction/to-citizen :resource/money :var/job-rate]
+      [:effect.direction/to-citizen :citizen/physical-stress 0.06]
+      [:effect.direction/to-citizen :citizen/mental-stress 0.01]
+      [:effect.direction/from-actor :resource/money :var/job-rate]
+      [:effect.direction/to-self :resource/work 1]]}))
+
+(defn with-status-offerables
+  [blueprint]
+  (if (:blueprint/construction blueprint)
+    (update blueprint :blueprint/offerables into
+            [(status-offerable blueprint :improvement.status/construction)
+             (status-offerable blueprint :improvement.status/demolition)])
+    blueprint))
+
 (def blueprints
   (->> [{:blueprint/id :improvement.type/house
          :blueprint/label "House"
@@ -11,7 +55,11 @@
          :blueprint/description "Provides shelter"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
-         :blueprint/price 5000
+         :blueprint/category :category/housing
+         :blueprint/construction {:construction/work 40
+                                  :construction/crew 4
+                                  :construction/materials {:resource/stone 400
+                                                           :resource/wood 600}}
          :blueprint/offerables
          [{:offerable/id :offer/house.rental
            :offerable/label "Rental"
@@ -55,7 +103,12 @@
          :blueprint/description "Provides shelter"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
-         :blueprint/price 50000
+         :blueprint/category :category/housing
+         :blueprint/construction {:construction/work 400
+                                  :construction/crew 10
+                                  :construction/materials {:resource/stone 5000
+                                                           :resource/wood 2000
+                                                           :resource/ore 3000}}
          :blueprint/offerables
          [{:offerable/id :offer/apartment.rental
            :offerable/label "Rental"
@@ -100,7 +153,7 @@
          :blueprint/description "Free shelter, built by homesteaders"
          :blueprint/user-buildable? false
          :blueprint/placements #{:placement/land}
-         :blueprint/price 0
+         :blueprint/category :category/housing
          :blueprint/offerables
          [{:offerable/id :offer/homestead.shelter
            :offerable/label "Shelter"
@@ -140,7 +193,7 @@
          :blueprint/description "Wild land, held by homesteaders"
          :blueprint/user-buildable? false
          :blueprint/placements #{:placement/land}
-         :blueprint/price 0
+         :blueprint/category :category/wild
          :blueprint/stocks [{:stock/resource :resource/wild-food
                             :stock/regrowth 0.015}]
          :blueprint/offerables
@@ -173,7 +226,7 @@
          :blueprint/description "Wild shore waters, held by homesteaders"
          :blueprint/user-buildable? false
          :blueprint/placements #{:placement/water}
-         :blueprint/price 0
+         :blueprint/category :category/wild
          :blueprint/stocks [{:stock/resource :resource/wild-food
                             :stock/regrowth 0.015}]
          :blueprint/offerables
@@ -206,7 +259,11 @@
          :blueprint/description "A tranquil place for replenish the soul"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
-         :blueprint/price 5000
+         :blueprint/category :category/leisure
+         :blueprint/construction {:construction/work 30
+                                  :construction/crew 4
+                                  :construction/materials {:resource/stone 300
+                                                           :resource/wood 200}}
          :blueprint/offerables
          [{:offerable/id :offer/park.leisure
            :offerable/label "Stroll"
@@ -235,7 +292,11 @@
          :blueprint/description "Produces food"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
-         :blueprint/price 5000
+         :blueprint/category :category/food
+         :blueprint/construction {:construction/work 30
+                                  :construction/crew 4
+                                  :construction/materials {:resource/stone 300
+                                                           :resource/wood 700}}
          :blueprint/stocks [{:stock/resource :resource/food
                             :stock/role :stock.role/output
                             :stock/decay 0.05}]
@@ -271,7 +332,12 @@
          :blueprint/description "Produces food, on water"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/water}
-         :blueprint/price 7500
+         :blueprint/category :category/food
+         :blueprint/construction {:construction/work 40
+                                  :construction/crew 4
+                                  :construction/materials {:resource/stone 300
+                                                           :resource/wood 1000
+                                                           :resource/ore 200}}
          :blueprint/stocks [{:stock/resource :resource/food
                             :stock/role :stock.role/output
                             :stock/decay 0.05}]
@@ -306,7 +372,11 @@
          :blueprint/description "Catches wild fish; the catch follows the local fish run"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/water}
-         :blueprint/price 7500
+         :blueprint/category :category/food
+         :blueprint/construction {:construction/work 40
+                                  :construction/crew 4
+                                  :construction/materials {:resource/wood 1200
+                                                           :resource/ore 300}}
          :blueprint/stocks [{:stock/resource :resource/food
                             :stock/role :stock.role/output
                             :stock/decay 0.05}]
@@ -342,7 +412,11 @@
          :blueprint/description "Actors sell food to Citizens"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
-         :blueprint/price 5000
+         :blueprint/category :category/food
+         :blueprint/construction {:construction/work 30
+                                  :construction/crew 4
+                                  :construction/materials {:resource/stone 500
+                                                           :resource/wood 500}}
          :blueprint/stocks [{:stock/resource :resource/work
                             :stock/decay 0.02}
                            {:stock/resource :resource/food
@@ -402,7 +476,12 @@
          :blueprint/description "Actors sell food to Citizens"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
-         :blueprint/price 25000
+         :blueprint/category :category/food
+         :blueprint/construction {:construction/work 200
+                                  :construction/crew 8
+                                  :construction/materials {:resource/stone 2500
+                                                           :resource/wood 1000
+                                                           :resource/ore 1500}}
          :blueprint/stocks [{:stock/resource :resource/work
                             :stock/decay 0.02}
                            {:stock/resource :resource/food
@@ -462,7 +541,12 @@
          :blueprint/description "Produces food"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
-         :blueprint/price 50000
+         :blueprint/category :category/food
+         :blueprint/construction {:construction/work 300
+                                  :construction/crew 8
+                                  :construction/materials {:resource/stone 2000
+                                                           :resource/wood 3000
+                                                           :resource/ore 5000}}
          :blueprint/stocks [{:stock/resource :resource/food
                             :stock/role :stock.role/output
                             :stock/decay 0.05}]
@@ -499,7 +583,11 @@
          :blueprint/description "Stores food from farms for markets"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
-         :blueprint/price 5000
+         :blueprint/category :category/food
+         :blueprint/construction {:construction/work 30
+                                  :construction/crew 4
+                                  :construction/materials {:resource/stone 600
+                                                           :resource/ore 400}}
          :blueprint/stocks [{:stock/resource :resource/food
                             :stock/role :stock.role/storage
                             :stock/capacity 5000.0
@@ -512,7 +600,11 @@
          :blueprint/description "Stores lots of food from farms for markets"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
-         :blueprint/price 40000
+         :blueprint/category :category/food
+         :blueprint/construction {:construction/work 250
+                                  :construction/crew 8
+                                  :construction/materials {:resource/stone 4000
+                                                           :resource/ore 4000}}
          :blueprint/stocks [{:stock/resource :resource/food
                             :stock/role :stock.role/storage
                             :stock/capacity 50000.0
@@ -525,7 +617,12 @@
          :blueprint/description "Citizens watch movies to unwind"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
-         :blueprint/price 20000
+         :blueprint/category :category/leisure
+         :blueprint/construction {:construction/work 150
+                                  :construction/crew 6
+                                  :construction/materials {:resource/stone 2000
+                                                           :resource/wood 1000
+                                                           :resource/ore 1000}}
          :blueprint/stocks [{:stock/resource :resource/work
                             :stock/decay 0.03}]
          :blueprint/offerables
@@ -578,7 +675,12 @@
          :blueprint/description "Citizens work out to build fitness"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
-         :blueprint/price 10000
+         :blueprint/category :category/leisure
+         :blueprint/construction {:construction/work 70
+                                  :construction/crew 5
+                                  :construction/materials {:resource/stone 1000
+                                                           :resource/wood 500
+                                                           :resource/ore 500}}
          :blueprint/stocks [{:stock/resource :resource/work
                             :stock/decay 0.02}]
          :blueprint/offerables
@@ -635,7 +737,11 @@
          :blueprint/description "A quiet place to read and learn"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
-         :blueprint/price 15000
+         :blueprint/category :category/leisure
+         :blueprint/construction {:construction/work 100
+                                  :construction/crew 5
+                                  :construction/materials {:resource/stone 1500
+                                                           :resource/wood 1500}}
          :blueprint/offerables
          [{:offerable/id :offer/library.reading
            :offerable/label "Reading"
@@ -664,7 +770,12 @@
          :blueprint/description "Citizens socialize over a pint"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
-         :blueprint/price 15000
+         :blueprint/category :category/leisure
+         :blueprint/construction {:construction/work 100
+                                  :construction/crew 5
+                                  :construction/materials {:resource/stone 1000
+                                                           :resource/wood 1500
+                                                           :resource/ore 500}}
          :blueprint/stocks [{:stock/resource :resource/work
                             :stock/decay 0.03}]
          :blueprint/offerables
@@ -717,7 +828,12 @@
          :blueprint/description "Deep relaxation for body and mind"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
-         :blueprint/price 30000
+         :blueprint/category :category/leisure
+         :blueprint/construction {:construction/work 200
+                                  :construction/crew 6
+                                  :construction/materials {:resource/stone 3000
+                                                           :resource/wood 2000
+                                                           :resource/ore 1000}}
          :blueprint/stocks [{:stock/resource :resource/work
                             :stock/decay 0.03}]
          :blueprint/offerables
@@ -767,15 +883,219 @@
             [:effect.direction/from-self :resource/work 0.25]
             [:effect.direction/to-actor :resource/money :var/treatment-price]]}]}
 
+        {:blueprint/id :improvement.type/quarry
+         :blueprint/label "Quarry"
+         :blueprint/icon "⚒️"
+         :blueprint/description "Quarries stone; steep, high and sandy lots yield more"
+         :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
+         :blueprint/category :category/materials
+         :blueprint/price 5000
+         :blueprint/construction {:construction/work 20
+                                  :construction/crew 4
+                                  :construction/materials {}}
+         :blueprint/stocks [{:stock/resource :resource/stone
+                            :stock/role :stock.role/output}]
+         :blueprint/offerables
+         [{:offerable/id :offer/quarry.job
+           :offerable/label "Job"
+           :offerable/icon "💼"
+           :offerable/activity-weights {:citizen/preference.spiritual-activity 0.0
+                                        :citizen/preference.social-activity 0.1
+                                        :citizen/preference.physical-activity 0.8
+                                        :citizen/preference.intellectual-activity 0.1}
+           :offerable/capacity 4
+           :offerable/time-shifts #{:time-shift/morning
+                                    :time-shift/afternoon}
+           :offerable/environment :environment/quarry
+           :offerable/skill-productivity-weights {:citizen/skill.intellect 0.1
+                                                  :citizen/skill.fitness 0.8
+                                                  :citizen/skill.social 0.1}
+           :offerable/var [{:var/id :var/job-rate
+                            :var/label "Job Rate"
+                            :var/unit [:/ :resource/money :resource/time]}]
+           :offerable/effects
+           [[:effect.direction/from-citizen :resource/time 1]
+            [:effect.direction/to-citizen :resource/money :var/job-rate]
+            [:effect.direction/to-citizen :citizen/physical-stress 0.07]
+            [:effect.direction/to-citizen :citizen/mental-stress 0.01]
+            [:effect.direction/from-actor :resource/money :var/job-rate]
+            [:effect.direction/to-self :resource/stone 10]]}]}
+
+        {:blueprint/id :improvement.type/lumber-camp
+         :blueprint/label "Lumber Camp"
+         :blueprint/icon "🪓"
+         :blueprint/description "Cuts timber; warm, wet lots yield more"
+         :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
+         :blueprint/category :category/materials
+         :blueprint/price 5000
+         :blueprint/construction {:construction/work 20
+                                  :construction/crew 4
+                                  :construction/materials {}}
+         :blueprint/stocks [{:stock/resource :resource/wood
+                            :stock/role :stock.role/output
+                            :stock/decay 0.005}]
+         :blueprint/offerables
+         [{:offerable/id :offer/lumber-camp.job
+           :offerable/label "Job"
+           :offerable/icon "💼"
+           :offerable/activity-weights {:citizen/preference.spiritual-activity 0.2
+                                        :citizen/preference.social-activity 0.1
+                                        :citizen/preference.physical-activity 0.7
+                                        :citizen/preference.intellectual-activity 0.0}
+           :offerable/capacity 4
+           :offerable/time-shifts #{:time-shift/morning
+                                    :time-shift/afternoon}
+           :offerable/environment :environment/forest
+           :offerable/skill-productivity-weights {:citizen/skill.intellect 0.1
+                                                  :citizen/skill.fitness 0.8
+                                                  :citizen/skill.social 0.1}
+           :offerable/var [{:var/id :var/job-rate
+                            :var/label "Job Rate"
+                            :var/unit [:/ :resource/money :resource/time]}]
+           :offerable/effects
+           [[:effect.direction/from-citizen :resource/time 1]
+            [:effect.direction/to-citizen :resource/money :var/job-rate]
+            [:effect.direction/to-citizen :citizen/physical-stress 0.07]
+            [:effect.direction/to-citizen :citizen/mental-stress 0.01]
+            [:effect.direction/from-actor :resource/money :var/job-rate]
+            [:effect.direction/to-self :resource/wood 8]]}]}
+
+        {:blueprint/id :improvement.type/mine
+         :blueprint/label "Mine"
+         :blueprint/icon "⛏️"
+         :blueprint/description "Mines ore; only lots on a deposit yield much"
+         :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
+         :blueprint/category :category/materials
+         :blueprint/price 10000
+         :blueprint/construction {:construction/work 20
+                                  :construction/crew 4
+                                  :construction/materials {}}
+         :blueprint/stocks [{:stock/resource :resource/ore
+                            :stock/role :stock.role/output}]
+         :blueprint/offerables
+         [{:offerable/id :offer/mine.job
+           :offerable/label "Job"
+           :offerable/icon "💼"
+           :offerable/activity-weights {:citizen/preference.spiritual-activity 0.0
+                                        :citizen/preference.social-activity 0.2
+                                        :citizen/preference.physical-activity 0.7
+                                        :citizen/preference.intellectual-activity 0.1}
+           :offerable/capacity 4
+           :offerable/time-shifts #{:time-shift/morning
+                                    :time-shift/afternoon}
+           :offerable/environment :environment/ore
+           :offerable/skill-productivity-weights {:citizen/skill.intellect 0.2
+                                                  :citizen/skill.fitness 0.7
+                                                  :citizen/skill.social 0.1}
+           :offerable/var [{:var/id :var/job-rate
+                            :var/label "Job Rate"
+                            :var/unit [:/ :resource/money :resource/time]}]
+           :offerable/effects
+           [[:effect.direction/from-citizen :resource/time 1]
+            [:effect.direction/to-citizen :resource/money :var/job-rate]
+            [:effect.direction/to-citizen :citizen/physical-stress 0.07]
+            [:effect.direction/to-citizen :citizen/mental-stress 0.01]
+            [:effect.direction/from-actor :resource/money :var/job-rate]
+            [:effect.direction/to-self :resource/ore 5]]}]}
+
+        {:blueprint/id :improvement.type/stone-yard
+         :blueprint/label "Stone Yard"
+         :blueprint/icon "🧱"
+         :blueprint/description "Stores stone for construction"
+         :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
+         :blueprint/category :category/materials
+         :blueprint/construction {:construction/work 30
+                                  :construction/crew 4
+                                  :construction/materials {:resource/stone 200
+                                                           :resource/wood 400}}
+         :blueprint/stocks [{:stock/resource :resource/stone
+                            :stock/role :stock.role/storage
+                            :stock/capacity 5000.0}]
+         :blueprint/offerables []}
+
+        {:blueprint/id :improvement.type/timber-yard
+         :blueprint/label "Timber Yard"
+         :blueprint/icon "🪚"
+         :blueprint/description "Stores timber for construction"
+         :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
+         :blueprint/category :category/materials
+         :blueprint/construction {:construction/work 30
+                                  :construction/crew 4
+                                  :construction/materials {:resource/stone 300
+                                                           :resource/wood 300}}
+         :blueprint/stocks [{:stock/resource :resource/wood
+                            :stock/role :stock.role/storage
+                            :stock/capacity 5000.0
+                            :stock/decay 0.001}]
+         :blueprint/offerables []}
+
+        {:blueprint/id :improvement.type/ore-shed
+         :blueprint/label "Ore Shed"
+         :blueprint/icon "🗄️"
+         :blueprint/description "Stores ore for construction"
+         :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
+         :blueprint/category :category/materials
+         :blueprint/construction {:construction/work 30
+                                  :construction/crew 4
+                                  :construction/materials {:resource/stone 300
+                                                           :resource/wood 300}}
+         :blueprint/stocks [{:stock/resource :resource/ore
+                            :stock/role :stock.role/storage
+                            :stock/capacity 5000.0}]
+         :blueprint/offerables []}
+
+        {:blueprint/id :improvement.type/cathedral
+         :blueprint/label "Cathedral"
+         :blueprint/icon "⛪"
+         :blueprint/description "A grand place of gathering and calm"
+         :blueprint/user-buildable? true
+         :blueprint/placements #{:placement/land}
+         :blueprint/category :category/civic
+         :blueprint/construction {:construction/work 3000
+                                  :construction/crew 20
+                                  :construction/materials {:resource/stone 40000
+                                                           :resource/wood 10000
+                                                           :resource/ore 5000}}
+         :blueprint/offerables
+         [{:offerable/id :offer/cathedral.service
+           :offerable/label "Service"
+           :offerable/icon "🕯️"
+           :offerable/activity-weights {:citizen/preference.spiritual-activity 0.6
+                                        :citizen/preference.social-activity 0.4
+                                        :citizen/preference.physical-activity 0.0
+                                        :citizen/preference.intellectual-activity 0.0}
+           :offerable/capacity 200
+           :offerable/time-shifts #{:time-shift/morning
+                                    :time-shift/afternoon
+                                    :time-shift/evening}
+           :offerable/var [{:var/id :var/donation
+                            :var/label "Donation"
+                            :var/unit [:/ :resource/money :resource/time]}]
+           :offerable/effects
+           [[:effect.direction/from-citizen :resource/time 1]
+            [:effect.direction/from-citizen :resource/money :var/donation]
+            [:effect.direction/to-citizen :citizen/mental-stress -0.2]
+            [:effect.direction/to-citizen :citizen/skill.social 0.01]
+            [:effect.direction/to-actor :resource/money :var/donation]]}]}
+
         {:blueprint/id :improvement.type/monument
          :blueprint/label "Monument"
          :blueprint/icon "🗿"
          :blueprint/description "It's not good for anything, but looks cool I guess?"
          :blueprint/user-buildable? true
          :blueprint/placements #{:placement/land}
-         :blueprint/price 500000
-         :blueprint/offerables []}
-        ]
+         :blueprint/category :category/civic
+         :blueprint/construction {:construction/work 2000
+                                  :construction/crew 20
+                                  :construction/materials {:resource/stone 100000}}
+         :blueprint/offerables []}]
+       (map with-status-offerables)
        (types/key-by :blueprint/id)))
 
 (malli/assert [:map-of :keyword types/Blueprint] blueprints)
@@ -802,6 +1122,41 @@
                  (->> (:blueprint/offerables blueprint)
                       (map (fn [offerable]
                              [(:offerable/id offerable) blueprint])))))
+       (into {})))
+
+(defn offerable-status
+  [offerable]
+  (or (:offerable/status offerable)
+      :improvement.status/active))
+
+(defn status-offerables
+  [improvement-type status]
+  (->> (:blueprint/offerables (blueprints improvement-type))
+       (filter (fn [offerable]
+                 (= status (offerable-status offerable))))))
+
+(def categories
+  [{:category/id :category/housing
+    :category/label "Housing"}
+   {:category/id :category/food
+    :category/label "Food"}
+   {:category/id :category/materials
+    :category/label "Materials"}
+   {:category/id :category/leisure
+    :category/label "Leisure"}
+   {:category/id :category/civic
+    :category/label "Civic"}])
+
+(def material-producers
+  "resource -> improvement type that produces it"
+  (->> (vals blueprints)
+       (mapcat (fn [blueprint]
+                 (->> (:blueprint/stocks blueprint)
+                      (filter (fn [stock]
+                                (and (= :stock.role/output (:stock/role stock))
+                                     (contains? types/material-resources (:stock/resource stock)))))
+                      (map (fn [stock]
+                             [(:stock/resource stock) (:blueprint/id blueprint)])))))
        (into {})))
 
 (defn lot-placement

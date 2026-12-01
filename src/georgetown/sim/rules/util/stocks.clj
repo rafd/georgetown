@@ -14,12 +14,16 @@
   (and (= :actor/stocks stocks-attr)
        (= :resource/money resource)))
 
-(defn holder-stock
-  [db holder stocks-attr resource]
-  (->> (get (d/entity db holder) stocks-attr)
+(defn holder-stock-from-entity
+  [holder-entity stocks-attr resource]
+  (->> (get holder-entity stocks-attr)
        (filter (fn [stock]
                  (= resource (:stock/resource stock))))
        first))
+
+(defn holder-stock
+  [db holder stocks-attr resource]
+  (holder-stock-from-entity (d/entity db holder) stocks-attr resource))
 
 (defn checked-amount
   [{:keys [holder stocks-attr resource amount current-amount]}]

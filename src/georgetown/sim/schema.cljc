@@ -204,7 +204,18 @@
     :improvement/offers {:dat/rel [:dat.rel/many :entity/offer :offer/id]
                          :dat/component? true}
     :improvement/stocks {:dat/rel [:dat.rel/many :entity/stock :stock/id]
-                         :dat/component? true}}
+                         :dat/component? true}
+    ;; absent = active
+    :improvement/status {:dat/type :db.type/keyword
+                         :dat/spec types/ImprovementStatus}
+    ;; work done toward the current status's target
+    :improvement/progress {:dat/type :db.type/float
+                           :dat/spec [:double {:min 0}]}
+    ;; set when demolition starts; less for unfinished improvements
+    :improvement/demolition-work {:dat/type :db.type/float
+                                  :dat/spec [:double {:min 0}]}
+    ;; {resource amount} that demolition gives back when done
+    :improvement/salvage {}}
 
    :entity/stock
    {:stock/id {:dat/type :db.type/uuid

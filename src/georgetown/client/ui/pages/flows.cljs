@@ -55,7 +55,10 @@
    :flow/death "deaths"
    :flow/emigration "emigration"
    :flow/decay "decay"
-   :flow/logistics "logistics"})
+   :flow/logistics "logistics"
+   :flow/construction "construction"
+   :flow/salvage "salvage"
+   :flow/abandoned "abandoned"})
 
 (def offer-group-labels
   {[:resource/money :flow/jobs] "wages"
